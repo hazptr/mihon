@@ -113,6 +113,21 @@ class FilterTreeTest {
     }
 
     @Test
+    fun `saved and restored values carry over to another list`() {
+        val tree = FilterTree(sourceFilters())
+        tree.node<TriStateNode>("1/2").set(Filter.TriState.STATE_INCLUDE)
+        tree.node<SortNode>("5").set(Filter.Sort.Selection(2, ascending = true))
+
+        val grown = FilterList(listOf(Filter.Header("New")) + sourceFilters())
+        val other = FilterTree(grown)
+        other.restore(tree.saved()) shouldBe 0
+
+        other.node<TriStateNode>("2/2").value shouldBe Filter.TriState.STATE_INCLUDE
+        other.node<SortNode>("6").value shouldBe Filter.Sort.Selection(2, ascending = true)
+        other.changed.map { it.id } shouldContainExactlyInAnyOrder listOf("2/2", "6")
+    }
+
+    @Test
     fun `values set on the filters directly are read in`() {
         val filters = sourceFilters()
         val tree = FilterTree(filters)

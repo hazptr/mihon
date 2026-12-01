@@ -84,6 +84,17 @@ class FilterTree(val filters: FilterList) {
     fun saved(): List<SavedFilter> = SavedFilters.diff(index, defaults)
 
     /**
+     * Sets the filters to [saved]. Only for a tree whose values haven't been changed yet.
+     *
+     * @return how many of [saved] have no filter or option to go to.
+     */
+    fun restore(saved: List<SavedFilter>): Int {
+        val unmatched = SavedFilters.restore(saved, index)
+        readFilters()
+        return unmatched
+    }
+
+    /**
      * Takes in values set on [filters] directly.
      */
     fun readFilters() {

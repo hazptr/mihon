@@ -368,6 +368,14 @@ class BrowseSourceViewModel(
 
     fun openFilterSheet() {
         setDialog(Dialog.Filter)
+        // A load already running brings a fresh list anyway
+        if (filterJob?.isActive == true) return
+        launchFilters {
+            val tree = loadFilters(showBusy = false) ?: return@launchFilters
+            // Keeps what the user set, now on a list that may have gained the filters the source fetched since
+            filterSheet.tree?.let { tree.restore(it.saved()) }
+            showFilters(tree)
+        }
     }
 
     fun setDialog(dialog: Dialog?) {
