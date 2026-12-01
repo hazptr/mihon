@@ -44,6 +44,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,7 @@ import mihon.icons.materialsymbols.roundedfilled.DisabledByDefault
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.toggle
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
@@ -97,15 +105,21 @@ fun SortItem(label: String, sortDescending: Boolean?, onClick: () -> Unit) {
         null -> null
     }
 
+    val stateDescription = when (sortDescending) {
+        true -> stringResource(MR.strings.sortItem_descending)
+        false -> stringResource(MR.strings.sortItem_ascending)
+        null -> null
+    }
     BaseSortItem(
         label = label,
         icon = arrowIcon,
         onClick = onClick,
+        stateDescription = stateDescription,
     )
 }
 
 @Composable
-fun BaseSortItem(label: String, icon: ImageVector?, onClick: () -> Unit) {
+fun BaseSortItem(label: String, icon: ImageVector?, onClick: () -> Unit, stateDescription: String? = null) {
     BaseSettingsItem(
         label = label,
         widget = {
@@ -120,6 +134,7 @@ fun BaseSortItem(label: String, icon: ImageVector?, onClick: () -> Unit) {
             }
         },
         onClick = onClick,
+        semantics = { stateDescription?.let { this.stateDescription = it } },
     )
 }
 
@@ -144,6 +159,10 @@ fun CheckboxItem(label: String, checked: Boolean, onClick: () -> Unit) {
             )
         },
         onClick = onClick,
+        semantics = {
+            role = Role.Checkbox
+            toggleableState = ToggleableState(checked)
+        },
     )
 }
 
@@ -341,6 +360,13 @@ fun TriStateItem(
     icons: TriStateIcons = rememberTriStateIcons(),
     onClick: ((TriState) -> Unit)?,
 ) {
+    val stateDescription = stringResource(
+        when (state) {
+            TriState.DISABLED -> MR.strings.triStateItem_ignored
+            TriState.ENABLED_IS -> MR.strings.triStateItem_included
+            TriState.ENABLED_NOT -> MR.strings.triStateItem_excluded
+        },
+    )
     Row(
         modifier = Modifier
             .clickable(
@@ -353,6 +379,7 @@ fun TriStateItem(
                     }
                 },
             )
+            .semantics { this.stateDescription = stateDescription }
             .fillMaxWidth()
             .padding(
                 horizontal = SettingsItemsPaddings.Horizontal,
@@ -440,10 +467,12 @@ private fun BaseSettingsItem(
     label: String,
     widget: @Composable RowScope.() -> Unit,
     onClick: () -> Unit,
+    semantics: SemanticsPropertyReceiver.() -> Unit = {},
 ) {
     Row(
         modifier = Modifier
             .clickable(onClick = onClick)
+            .semantics(properties = semantics)
             .fillMaxWidth()
             .padding(
                 horizontal = SettingsItemsPaddings.Horizontal,

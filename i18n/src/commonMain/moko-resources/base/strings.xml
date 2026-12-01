@@ -42,6 +42,11 @@
     <string name="label_auto">Auto</string>
 
     <!-- Shared labels -->
+    <string name="triStateItem.included">Included</string>
+    <string name="triStateItem.excluded">Excluded</string>
+    <string name="triStateItem.ignored">Not set</string>
+    <string name="sortItem.ascending">Ascending</string>
+    <string name="sortItem.descending">Descending</string>
     <string name="label_started">Started</string>
     <string name="label_local">Local</string>
     <string name="label_downloaded">Downloaded</string>
