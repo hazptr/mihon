@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Error
 
 /**
  * A pill picking what the browse screen lists. Selected, it's filled with a tint of the primary colour over the
@@ -50,6 +52,7 @@ import kotlinx.coroutines.flow.collectLatest
  *
  * @param maxLabelWidth caps the label, which ellipsizes past it.
  * @param stateDescription what accessibility services read out as the chip's state besides selection.
+ * @param warning shown as a small mark at the end, null for none.
  */
 @Composable
 fun BrowseSourceChip(
@@ -62,6 +65,7 @@ fun BrowseSourceChip(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     stateDescription: String? = null,
+    warning: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -109,6 +113,16 @@ fun BrowseSourceChip(
             },
         leadingIcon = {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+        },
+        trailingIcon = warning?.let {
+            {
+                Icon(
+                    imageVector = MaterialSymbols.RoundedFilled.Error,
+                    contentDescription = it,
+                    modifier = Modifier.size(16.dp),
+                    tint = colors.error,
+                )
+            }
         },
         shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(

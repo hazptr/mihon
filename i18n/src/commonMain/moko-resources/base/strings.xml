@@ -787,6 +787,7 @@
     <string name="savedFilters.saveFailed">Couldn\'t save filters</string>
     <string name="savedFilters.updateFailed">Couldn\'t update saved filters</string>
     <string name="savedFilters.filteredBy">Filtered by \"%1$s\"</string>
+    <string name="savedFilters.partlyApplied">Some filters couldn\'t be applied</string>
     <string name="sourceFilterSheet.notLoaded">Couldn\'t load the source\'s filters</string>
     <string name="sourceFilterSheet.searchPlaceholder">Search filters</string>
     <string name="sourceFilterSheet.clearSearch">Clear search</string>

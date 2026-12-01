@@ -159,6 +159,7 @@ class BrowseSourceViewModel(
                 }
             }
             tree?.let(::showFilters)
+            if (default != null && tree != null) recordRestore(default.id, restored)
             if (default != null && !restored) {
                 val retry = if (search != null) DefaultRetry.Search(search.query) else DefaultRetry.Open
                 _events.send(Event.DefaultNotApplied(default, retry))
@@ -278,6 +279,7 @@ class BrowseSourceViewModel(
         launchFilters {
             val tree = loadFilters() ?: return@launchFilters
             val unmatched = tree.restore(savedSearch.filters)
+            recordRestore(savedSearch.id, unmatched == 0)
             searchWith(savedSearch.query, tree, savedSearch.id)
             if (unmatched > 0) _events.send(Event.FiltersNotFound(savedSearch, unmatched))
         }
@@ -301,7 +303,7 @@ class BrowseSourceViewModel(
         when {
             within != null -> launchFilters {
                 val tree = loadFilters() ?: return@launchFilters
-                tree.restore(within.filters)
+                recordRestore(within.id, tree.restore(within.filters) == 0)
                 val content = SearchContent(newQuery, tree.saved())
                 searchWith(newQuery, tree, savedId = within.id.takeIf { content.matches(within) }, withinId = within.id)
             }
@@ -415,7 +417,12 @@ class BrowseSourceViewModel(
     private suspend fun loadDefault(default: SavedSearch?): Pair<FilterTree, Boolean>? {
         val loaded = filterSheet.loadDefault(default)
         if (loaded == null) _events.send(Event.FiltersNotLoaded)
+        if (loaded != null && default != null) recordRestore(default.id, loaded.second)
         return loaded
+    }
+
+    private fun recordRestore(id: Long, complete: Boolean) {
+        state.update { it.withRestore(id, complete) }
     }
 
     /**
@@ -462,6 +469,7 @@ class BrowseSourceViewModel(
         launchFilters {
             val tree = loadFilters() ?: return@launchFilters
             val unmatched = tree.restore(savedSearch.filters)
+            recordRestore(savedSearch.id, unmatched == 0)
             filterSheet.select(savedSearch)
             state.update { it.copy(loadedQuery = LoadedQuery(savedSearch.query)) }
             showFilters(tree)
@@ -483,6 +491,7 @@ class BrowseSourceViewModel(
             write = { updateSavedSearch(selected.id, name, content.query, content.filters) },
             onWritten = { saved ->
                 if (saved) {
+                    recordRestore(selected.id, complete = true)
                     rerunIfShown(selected.id, content, tree)
                     _events.trySend(Event.Saved(name))
                 }
@@ -550,6 +559,7 @@ class BrowseSourceViewModel(
             onWritten = { inserted ->
                 if (inserted != null) {
                     val (id, name) = inserted
+                    recordRestore(id, complete = true)
                     filterSheet.select(
                         SavedSearch(id, sourceId, name, content.query, content.filters, isDefault = false),
                     )
@@ -870,6 +880,7 @@ class BrowseSourceViewModel(
      * @property appliedSavedId the saved filters the current search ran with exactly.
      * @property withinSavedId the saved filters the current search was started from, which searches with another query
      * stay within.
+     * @property partlyRestoredIds the saved filters whose last restore left some of their filters out.
      */
     @Immutable
     data class State(
@@ -881,6 +892,7 @@ class BrowseSourceViewModel(
         val appliedSavedId: Long? = null,
         val withinSavedId: Long? = null,
         val loadedQuery: LoadedQuery? = null,
+        val partlyRestoredIds: Set<Long> = emptySet(),
         val savedSearches: List<SavedSearch> = emptyList(),
         val listingOrder: ListingOrder = ListingOrder.DEFAULT,
     ) {
@@ -897,6 +909,13 @@ class BrowseSourceViewModel(
          */
         val filterAlwaysChanges: Boolean
             get() = listing !is Listing.Search || sheetQuery?.takeIf { it.isNotBlank() } != applied?.query
+
+        /**
+         * Takes in a restore of the saved filters [id], which leaves them marked as partly restored unless [complete].
+         */
+        fun withRestore(id: Long, complete: Boolean) = copy(
+            partlyRestoredIds = if (complete) partlyRestoredIds - id else partlyRestoredIds + id,
+        )
 
         val withinSavedSearch: SavedSearch?
             get() = withinSavedId?.let { id -> savedSearches.find { it.id == id } }

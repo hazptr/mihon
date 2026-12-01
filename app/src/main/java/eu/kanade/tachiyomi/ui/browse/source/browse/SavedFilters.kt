@@ -87,6 +87,7 @@ import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreHoriz
 import mihon.icons.materialsymbols.rounded.Star
+import mihon.icons.materialsymbols.roundedfilled.Error
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -322,6 +323,7 @@ private fun NameError(error: String?) {
 fun SavedFiltersSheet(
     listings: List<BrowseListing>,
     savedSearches: List<SavedSearch>,
+    partlyRestoredIds: Set<Long>,
     onDismissRequest: () -> Unit,
     onReorder: (List<BrowseListing>) -> Unit,
     onEdit: (SavedSearch) -> Unit,
@@ -375,6 +377,7 @@ fun SavedFiltersSheet(
                                         savedSearch = savedSearch,
                                         isDragging = isDragging,
                                         expanded = expanded == savedSearch.id,
+                                        partlyRestored = savedSearch.id in partlyRestoredIds,
                                         onExpandedChange = { expand -> expanded = savedSearch.id.takeIf { expand } },
                                         savedSearches = savedSearches,
                                         onSetHidden = { onSetHidden(savedSearch, !savedSearch.hidden) },
@@ -522,6 +525,7 @@ private fun ReorderableCollectionItemScope.SavedFiltersListItem(
     savedSearch: SavedSearch,
     isDragging: Boolean,
     expanded: Boolean,
+    partlyRestored: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     savedSearches: List<SavedSearch>,
     onSetHidden: () -> Unit,
@@ -599,6 +603,16 @@ private fun ReorderableCollectionItemScope.SavedFiltersListItem(
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyLarge,
                         )
+                        if (partlyRestored) {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.Error,
+                                contentDescription = stringResource(MR.strings.savedFilters_partlyApplied),
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .size(16.dp),
+                                tint = colors.error,
+                            )
+                        }
                         if (savedSearch.hidden) {
                             Icon(
                                 imageVector = MaterialSymbols.RoundedFilled.VisibilityOff,

@@ -242,6 +242,7 @@ fun BrowseSourceScreen(
                     listing = state.listing,
                     listings = state.chipListings,
                     active = state.activeSavedSearch,
+                    partlyRestoredIds = state.partlyRestoredIds,
                     showFilter = viewModel.filterSheet.tree?.nodes?.isNotEmpty() == true,
                     onListingClick = viewModel::setListing,
                     onSavedSearchClick = viewModel::applySavedFilters,
@@ -304,6 +305,7 @@ fun BrowseSourceScreen(
             SavedFiltersSheet(
                 listings = state.listings,
                 savedSearches = state.savedSearches,
+                partlyRestoredIds = state.partlyRestoredIds,
                 onDismissRequest = onDismissRequest,
                 onReorder = viewModel::reorderListings,
                 onEdit = viewModel::openEditFilter,
@@ -387,6 +389,7 @@ private fun BrowseSourceChips(
     listing: Listing,
     listings: List<BrowseListing>,
     active: SavedSearch?,
+    partlyRestoredIds: Set<Long>,
     showFilter: Boolean,
     onListingClick: (Listing) -> Unit,
     onSavedSearchClick: (SavedSearch) -> Unit,
@@ -476,6 +479,9 @@ private fun BrowseSourceChips(
                     onLongClickLabel = stringResource(MR.strings.savedFilters_editFilter),
                     stateDescription = stringResource(MR.strings.label_default).takeIf {
                         savedSearch?.isDefault == true
+                    },
+                    warning = stringResource(MR.strings.savedFilters_partlyApplied).takeIf {
+                        savedSearch != null && savedSearch.id in partlyRestoredIds
                     },
                 )
             }

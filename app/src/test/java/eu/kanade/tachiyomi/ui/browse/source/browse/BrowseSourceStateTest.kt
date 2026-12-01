@@ -85,6 +85,25 @@ class BrowseSourceStateTest {
     }
 
     @Test
+    fun `saving captures saved filters against the current list, which clears their mark`() {
+        State(Listing.Popular)
+            .withRestore(completed.id, complete = false)
+            .withRestore(completed.id, complete = true)
+            .partlyRestoredIds shouldBe emptySet()
+    }
+
+    @Test
+    fun `saved filters stay marked from a partial restore until a complete one`() {
+        val partial = State(Listing.Popular).withRestore(completed.id, complete = false)
+        partial.partlyRestoredIds shouldBe setOf(completed.id)
+
+        val other = partial.withRestore(ongoing.id, complete = true)
+        other.partlyRestoredIds shouldBe setOf(completed.id)
+
+        other.withRestore(completed.id, complete = true).partlyRestoredIds shouldBe emptySet()
+    }
+
+    @Test
     fun `filtering always changes what Popular shows, a search only with another query`() {
         State(Listing.Popular).filterAlwaysChanges shouldBe true
         searched("magic").filterAlwaysChanges shouldBe false
