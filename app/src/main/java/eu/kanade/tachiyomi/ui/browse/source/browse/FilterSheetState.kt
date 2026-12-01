@@ -12,10 +12,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.savedsearch.model.SavedFilter
+import mihon.domain.savedsearch.model.SavedSearch
 import tachiyomi.core.common.util.system.logcat
 
 /**
- * The source filter sheet's filters, and the only way to get new filters from the source.
+ * The source filter sheet's filters and the saved filters they are based on, and the only way to get new filters
+ * from the source.
  *
  * @param loadDispatcher where the source builds its lists.
  */
@@ -34,6 +36,12 @@ class FilterSheetState(
      * Whether a load the user is waiting for is running.
      */
     var busy by mutableStateOf(false)
+        private set
+
+    /**
+     * The saved filters loaded into the sheet, which saving updates, null when none are.
+     */
+    var selected by mutableStateOf<SavedSearch?>(null)
         private set
 
     private val mutex = Mutex()
@@ -63,10 +71,50 @@ class FilterSheetState(
     }
 
     /**
-     * Shows [tree], compared with [applied], what the browse screen shows.
+     * A fresh list from the source with [default]'s filters on it, or left at the source's defaults when [default] is
+     * null or any of its filters doesn't fit.
+     *
+     * @return the list and whether it holds [default]'s filters, or null when the source failed to build one.
+     */
+    suspend fun loadDefault(default: SavedSearch?, showBusy: Boolean = true): Pair<FilterTree, Boolean>? {
+        val tree = load(showBusy) ?: return null
+        return tree to (default != null && tree.restoreFully(default.filters))
+    }
+
+    /**
+     * Shows [tree], compared with [applied], what the browse screen shows, and with the selected saved filters.
      */
     fun show(tree: FilterTree, applied: List<SavedFilter>) {
         tree.setApplied(applied)
+        tree.setBase(selected?.filters.orEmpty())
         this.tree = tree
     }
+
+    /**
+     * Loads [savedSearch], or none when null, without changing the sheet's values.
+     */
+    fun select(savedSearch: SavedSearch?) {
+        selected = savedSearch
+        tree?.setBase(savedSearch?.filters.orEmpty())
+    }
+
+    /**
+     * Follows the loaded saved filters through a change to the source's saved filters, which may have renamed, updated or
+     * deleted them.
+     */
+    fun onSavedSearchesChanged(savedSearches: List<SavedSearch>) {
+        val selected = selected ?: return
+        select(savedSearches.find { it.id == selected.id })
+    }
+
+    /**
+     * Whether the sheet, searching with [query], differs from the loaded saved filters, or from the source's defaults
+     * without any.
+     */
+    fun isModified(query: String?): Boolean {
+        val selected = selected
+        return tree?.isModified == true || query.orNullIfBlank() != selected?.query.orNullIfBlank()
+    }
+
+    private fun String?.orNullIfBlank() = this?.takeIf { it.isNotBlank() }
 }

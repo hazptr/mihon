@@ -119,4 +119,8 @@
         <item quantity="one">Show changed only, %1$d changed</item>
         <item quantity="other">Show changed only, %1$d changed</item>
     </plurals>
+    <plurals name="savedFilters.filtersNotFound">
+        <item quantity="one">%1$d filter from \"%2$s\" wasn\'t found in this source\'s filters</item>
+        <item quantity="other">%1$d filters from \"%2$s\" weren\'t found in this source\'s filters</item>
+    </plurals>
 </resources>

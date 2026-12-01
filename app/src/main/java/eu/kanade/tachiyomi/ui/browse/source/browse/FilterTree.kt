@@ -79,6 +79,14 @@ class FilterTree(val filters: FilterList) {
     }
 
     /**
+     * Whether a filter differs from the saved filters loaded into the sheet.
+     */
+    val isModified: Boolean by derivedStateOf {
+        baselines
+        valueNodes.any { it.isModified }
+    }
+
+    /**
      * The values that differ from the source's defaults, as saved filters.
      */
     fun saved(): List<SavedFilter> = SavedFilters.diff(index, defaults)
@@ -95,6 +103,19 @@ class FilterTree(val filters: FilterList) {
     }
 
     /**
+     * Sets the filters to [saved] only if each of them has a filter to go to. Only for a tree whose values haven't been
+     * changed yet.
+     */
+    fun restoreFully(saved: List<SavedFilter>): Boolean {
+        if (SavedFilters.restore(saved, index) == 0) {
+            readFilters()
+            return true
+        }
+        valueNodes.forEach { it.revert() }
+        return false
+    }
+
+    /**
      * Takes in values set on [filters] directly.
      */
     fun readFilters() {
@@ -107,6 +128,15 @@ class FilterTree(val filters: FilterList) {
     fun setApplied(saved: List<SavedFilter>) {
         val byKey = saved.associateBy(SavedFilters::keyOf)
         valueNodes.forEach { it.setApplied(byKey[it.key]) }
+        baselines++
+    }
+
+    /**
+     * Takes [saved] as the saved filters loaded into the sheet, with every other filter at its default.
+     */
+    fun setBase(saved: List<SavedFilter>) {
+        val byKey = saved.associateBy(SavedFilters::keyOf)
+        valueNodes.forEach { it.setBase(byKey[it.key]) }
         baselines++
     }
 }
@@ -138,12 +168,14 @@ sealed class ValueNode<T>(
 
     private val default = filter.state
     private var applied = default
+    private var base = default
     private var state by mutableStateOf(default)
 
     val value: T get() = state
 
     internal val isChanged get() = state != default
     internal val isUnapplied get() = state != applied
+    internal val isModified get() = state != base
 
     fun set(value: T) {
         filter.state = value
@@ -156,6 +188,14 @@ sealed class ValueNode<T>(
 
     internal fun setApplied(saved: SavedFilter?) {
         applied = baseline(saved)
+    }
+
+    internal fun setBase(saved: SavedFilter?) {
+        base = baseline(saved)
+    }
+
+    internal fun revert() {
+        filter.state = default
     }
 
     private fun baseline(saved: SavedFilter?): T = if (saved == null) default else valueOf(saved, default)

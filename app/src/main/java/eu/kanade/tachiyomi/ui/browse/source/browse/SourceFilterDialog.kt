@@ -113,6 +113,7 @@ import tachiyomi.presentation.core.theme.header
 /**
  * @param filterAlwaysChanges whether filtering changes what is shown even with the filters it shows.
  * @param onReset puts the source's defaults into the sheet.
+ * @param savedFilters names and saves the sheet's filters, beside Filter.
  */
 @Composable
 fun SourceFilterDialog(
@@ -121,6 +122,7 @@ fun SourceFilterDialog(
     onDismissRequest: () -> Unit,
     onReset: () -> Unit,
     onFilter: () -> Unit,
+    savedFilters: SavedFiltersUi? = null,
     snackbarHostState: SnackbarHostState? = null,
 ) {
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
@@ -134,6 +136,7 @@ fun SourceFilterDialog(
                 onFilter()
                 onDismissRequest()
             },
+            savedFilters = savedFilters,
             snackbarHostState = snackbarHostState,
         )
     }
@@ -146,6 +149,7 @@ private fun FilterSheet(
     filterAlwaysChanges: Boolean,
     onReset: () -> Unit,
     onFilter: () -> Unit,
+    savedFilters: SavedFiltersUi?,
     snackbarHostState: SnackbarHostState?,
 ) {
     val focusManager = LocalFocusManager.current
@@ -227,20 +231,21 @@ private fun FilterSheet(
             }
         }
         HorizontalDivider()
-        Row(
-            modifier = Modifier
-                .height(IntrinsicSize.Min)
-                .padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            FilterButton(
-                tree = tree,
-                state = state,
-                filterAlwaysChanges = filterAlwaysChanges,
-                onClick = onFilter,
-                modifier = Modifier.weight(1f),
-            )
+        val barModifier = Modifier.padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = 12.dp)
+        if (savedFilters != null) {
+            SaveFilterBar(state = state, savedFilters = savedFilters, modifier = barModifier) {
+                FilterButton(tree = tree, state = state, filterAlwaysChanges = filterAlwaysChanges, onClick = onFilter)
+            }
+        } else {
+            Row(modifier = barModifier.height(IntrinsicSize.Min)) {
+                FilterButton(
+                    tree = tree,
+                    state = state,
+                    filterAlwaysChanges = filterAlwaysChanges,
+                    onClick = onFilter,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

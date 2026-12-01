@@ -113,6 +113,21 @@ class FilterTreeTest {
     }
 
     @Test
+    fun `modified tells whether a filter differs from the saved filters the sheet is based on`() {
+        val tree = FilterTree(sourceFilters())
+        tree.isModified shouldBe false
+
+        tree.node<CheckBoxNode>("2").set(true)
+        tree.isModified shouldBe true
+
+        tree.setBase(listOf(SavedFilter.CheckBox(listOf("Completed"), value = true)))
+        tree.isModified shouldBe false
+
+        tree.node<SortNode>("5").set(Filter.Sort.Selection(0, ascending = true))
+        tree.isModified shouldBe true
+    }
+
+    @Test
     fun `saved and restored values carry over to another list`() {
         val tree = FilterTree(sourceFilters())
         tree.node<TriStateNode>("1/2").set(Filter.TriState.STATE_INCLUDE)
@@ -125,6 +140,23 @@ class FilterTreeTest {
         other.node<TriStateNode>("2/2").value shouldBe Filter.TriState.STATE_INCLUDE
         other.node<SortNode>("6").value shouldBe Filter.Sort.Selection(2, ascending = true)
         other.changed.map { it.id } shouldContainExactlyInAnyOrder listOf("2/2", "6")
+    }
+
+    @Test
+    fun `restoring fully changes nothing when a filter isn't found`() {
+        val filters = sourceFilters()
+        val tree = FilterTree(filters)
+        val saved = listOf(
+            SavedFilter.CheckBox(listOf("Completed"), value = true),
+            SavedFilter.CheckBox(listOf("Missing"), value = true),
+        )
+
+        tree.restoreFully(saved) shouldBe false
+        (filters[2] as Filter.CheckBox).state shouldBe false
+        tree.changed.shouldBeEmpty()
+
+        tree.restoreFully(saved.take(1)) shouldBe true
+        tree.node<CheckBoxNode>("2").value shouldBe true
     }
 
     @Test
