@@ -18,10 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.roundedfilled.Error
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -33,6 +35,7 @@ fun GlobalSearchResultItem(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    filteredBy: String? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier) {
@@ -47,11 +50,15 @@ fun GlobalSearchResultItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (filteredBy != null) FilteredByMarker(filteredBy)
+                }
                 Text(text = subtitle)
             }
             IconButton(onClick = onClick) {
@@ -60,6 +67,21 @@ fun GlobalSearchResultItem(
         }
         content()
     }
+}
+
+/**
+ * Marks a search that ran with the source's default saved filters, named [name].
+ */
+@Composable
+fun FilteredByMarker(name: String, modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = MaterialSymbols.Rounded.FilterList,
+        contentDescription = stringResource(MR.strings.savedFilters_filteredBy, name),
+        modifier = modifier
+            .padding(start = MaterialTheme.padding.extraSmall)
+            .size(with(LocalDensity.current) { MaterialTheme.typography.titleMedium.fontSize.toDp() }),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

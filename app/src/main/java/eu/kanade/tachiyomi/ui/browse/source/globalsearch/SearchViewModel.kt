@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.browse.source.browse.applyDefaultFilters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -21,6 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
+import mihon.domain.savedsearch.interactor.GetSavedSearches
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -36,6 +38,7 @@ abstract class SearchViewModel(
     private val networkToLocalManga: NetworkToLocalManga,
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
+    private val getSavedSearches: GetSavedSearches,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -140,6 +143,7 @@ abstract class SearchViewModel(
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
+            val defaults = getSavedSearches.awaitDefaults()
 
             // Reuse previous results if possible
             if (sameQuery) {
@@ -162,8 +166,11 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                        val default = defaults[source.id]
+                        val (page, filtered) = withContext(coroutineDispatcher) {
+                            val filters = source.getFilterList()
+                            val filtered = applyDefaultFilters(filters, default)
+                            source.getSearchManga(1, query, filters) to filtered
                         }
 
                         val titles = page.mangas
@@ -172,7 +179,7 @@ abstract class SearchViewModel(
                             .let { networkToLocalManga(it) }
 
                         if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
+                            updateItem(source, SearchItemResult.Success(titles, default?.name?.takeIf { filtered }))
                         }
                     } catch (e: Exception) {
                         if (isActive) {
@@ -246,8 +253,12 @@ sealed interface SearchItemResult {
         val throwable: Throwable,
     ) : SearchItemResult
 
+    /**
+     * @property filteredBy the name of the source's default saved filters the search ran with, if it did.
+     */
     data class Success(
         val result: List<Manga>,
+        val filteredBy: String? = null,
     ) : SearchItemResult {
         val isEmpty: Boolean
             get() = result.isEmpty()

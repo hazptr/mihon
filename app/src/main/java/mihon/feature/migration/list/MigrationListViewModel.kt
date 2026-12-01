@@ -13,7 +13,9 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.ui.browse.source.browse.applyDefaultFilters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -33,6 +35,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.migration.usecases.MigrateMangaUseCase
+import mihon.domain.savedsearch.interactor.GetSavedSearches
+import mihon.domain.savedsearch.model.SavedSearch
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.list.models.MigratingManga.SearchResult
@@ -55,6 +59,7 @@ class MigrationListViewModel(
     private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
     private val migrateManga: MigrateMangaUseCase,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
+    private val getSavedSearches: GetSavedSearches,
 ) : ViewModel() {
 
     val state: StateFlow<MigrationListViewModel.State>
@@ -68,6 +73,26 @@ class MigrationListViewModel(
     }
 
     private val smartSearchEngine = SmartSourceSearchEngine(extraSearchQuery)
+
+    /**
+     * The default saved filters of each migration source that narrow its searches, read once for the whole migration.
+     */
+    private val sourceDefaults = viewModelScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+        val defaults = getSavedSearches.awaitDefaults()
+        preferences.migrationSources.get()
+            .mapNotNull { sourceId ->
+                val source = sourceManager.get(sourceId) ?: return@mapNotNull null
+                val default = defaults[sourceId] ?: return@mapNotNull null
+                val fits = try {
+                    applyDefaultFilters(source.getFilterList(), default)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to get the filters of ${source.name}" }
+                    false
+                }
+                (sourceId to default).takeIf { fits }
+            }
+            .toMap()
+    }
 
     val items
         inline get() = state.value.items
@@ -110,7 +135,7 @@ class MigrationListViewModel(
         )
     }
 
-    private suspend fun Manga.toSuccessSearchResult(): SearchResult.Success {
+    private suspend fun Manga.toSuccessSearchResult(filteredBy: String? = null): SearchResult.Success {
         val chapterInfo = getChapterInfo(id)
         val source = sourceManager.getOrStub(source).getNameForMangaInfo(preferences)
         return SearchResult.Success(
@@ -118,15 +143,20 @@ class MigrationListViewModel(
             chapterCount = chapterInfo.chapterCount,
             latestChapter = chapterInfo.latestChapter,
             source = source,
+            filteredBy = filteredBy,
         )
     }
 
-    private suspend fun runMigrations(mangas: List<MigratingManga>) {
+    /**
+     * @param useDefaults whether to search sources with their default saved filters.
+     */
+    private suspend fun runMigrations(mangas: List<MigratingManga>, useDefaults: Boolean = true) {
         val prioritizeByChapters = preferences.migrationPrioritizeByChapters.get()
         val deepSearchMode = preferences.migrationDeepSearchMode.get()
 
         val sources = preferences.migrationSources.get()
             .mapNotNull { sourceManager.get(it) }
+        val defaults = if (useDefaults) sourceDefaults.await() else emptyMap()
 
         for (manga in mangas) {
             if (!currentCoroutineContext().isActive) break
@@ -141,7 +171,7 @@ class MigrationListViewModel(
                         sources.map { source ->
                             async innerAsync@{
                                 sourceSemaphore.withPermit {
-                                    val result = searchSource(manga.manga, source, deepSearchMode)
+                                    val result = searchSource(manga.manga, source, deepSearchMode, defaults[source.id])
                                     if (result == null || result.second.chapterCount == 0) return@innerAsync null
                                     result
                                 }
@@ -151,7 +181,7 @@ class MigrationListViewModel(
                             .maxByOrNull { it.second.latestChapter ?: 0.0 }
                     } else {
                         sources.forEach { source ->
-                            val result = searchSource(manga.manga, source, deepSearchMode)
+                            val result = searchSource(manga.manga, source, deepSearchMode, defaults[source.id])
                             if (result != null) return@async result
                         }
                         null
@@ -171,7 +201,8 @@ class MigrationListViewModel(
                 }
             }
 
-            manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
+            manga.searchResult.value = result?.first?.toSuccessSearchResult(defaults[result.first.source]?.name)
+                ?: SearchResult.NotFound(sources.mapNotNull { defaults[it.id]?.name }.distinct())
 
             if (result == null && hideUnmatched) {
                 removeManga(manga)
@@ -191,12 +222,13 @@ class MigrationListViewModel(
         manga: Manga,
         source: Source,
         deepSearchMode: Boolean,
+        default: SavedSearch?,
     ): Pair<Manga, ChapterInfo>? {
         return try {
             val searchResult = if (deepSearchMode) {
-                smartSearchEngine.deepSearch(source, manga.title)
+                smartSearchEngine.deepSearch(source, manga.title, default)
             } else {
-                smartSearchEngine.regularSearch(source, manga.title)
+                smartSearchEngine.regularSearch(source, manga.title, default)
             }
 
             if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) return null
@@ -230,6 +262,18 @@ class MigrationListViewModel(
     private fun migrationComplete() = items.all { it.searchResult.value != SearchResult.Searching } &&
         items.any { it.searchResult.value is SearchResult.Success }
 
+    /**
+     * Searches for [mangaId] again, with every source's own default filters.
+     */
+    fun retryWithoutDefaults(mangaId: Long) {
+        val migratingManga = items.find { it.manga.id == mangaId } ?: return
+        migratingManga.searchResult.value = SearchResult.Searching
+        viewModelScope.launch(Dispatchers.IO) {
+            updateMigrationProgress()
+            runMigrations(listOf(migratingManga), useDefaults = false)
+        }
+    }
+
     fun useMangaForMigration(current: Long, target: Long, onMissingChapters: () -> Unit) {
         val migratingManga = items.find { it.manga.id == current } ?: return
         migratingManga.searchResult.value = SearchResult.Searching
@@ -246,7 +290,7 @@ class MigrationListViewModel(
                 .await()
 
             if (result == null) {
-                migratingManga.searchResult.value = SearchResult.NotFound
+                migratingManga.searchResult.value = SearchResult.NotFound()
                 withContext(Dispatchers.Main) { onMissingChapters() }
                 return@launch
             }
@@ -343,7 +387,7 @@ class MigrationListViewModel(
                 dialog = Dialog.Migrate(
                     copy = copy,
                     totalCount = items.size,
-                    skippedCount = items.count { it.searchResult.value == SearchResult.NotFound },
+                    skippedCount = items.count { it.searchResult.value is SearchResult.NotFound },
                 ),
             )
         }

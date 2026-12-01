@@ -37,6 +37,10 @@ class SavedSearchRepositoryImpl(
         return database.saved_searchQueries.getDefault(sourceId, ::Row).awaitAsOneOrNull()?.decodeOrNull()
     }
 
+    override suspend fun getDefaults(): List<SavedSearch> {
+        return database.saved_searchQueries.getDefaults(::Row).awaitAsList().mapNotNull { it.decodeOrNull() }
+    }
+
     override suspend fun getAllStored(): List<StoredSavedSearch> {
         return database.saved_searchQueries
             .getAll { sourceId, name, query, filters, isDefault, sortOrder, hidden ->

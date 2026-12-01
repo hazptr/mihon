@@ -17,6 +17,11 @@ interface SavedSearchRepository {
      */
     suspend fun getDefault(sourceId: Long): SavedSearch?
 
+    /**
+     * The default saved searches of every source.
+     */
+    suspend fun getDefaults(): List<SavedSearch>
+
     suspend fun getAllStored(): List<StoredSavedSearch>
 
     /**

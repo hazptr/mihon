@@ -59,6 +59,7 @@ fun MigrationListScreen(
         onSkip = { viewModel.removeManga(it) },
         onMigrate = { viewModel.migrateNow(mangaId = it, replace = true) },
         onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
+        onRetryWithoutDefaults = viewModel::retryWithoutDefaults,
         openMigrationDialog = viewModel::showMigrateDialog,
     )
 

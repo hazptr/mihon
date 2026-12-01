@@ -103,16 +103,12 @@ class FilterTree(val filters: FilterList) {
     }
 
     /**
-     * Sets the filters to [saved] only if each of them has a filter to go to. Only for a tree whose values haven't been
-     * changed yet.
+     * Sets the filters to [saved] only if each of them has a filter and option to go to.
      */
     fun restoreFully(saved: List<SavedFilter>): Boolean {
-        if (SavedFilters.restore(saved, index) == 0) {
-            readFilters()
-            return true
-        }
-        valueNodes.forEach { it.revert() }
-        return false
+        if (!SavedFilters.restoreFully(saved, index)) return false
+        readFilters()
+        return true
     }
 
     /**
@@ -192,10 +188,6 @@ sealed class ValueNode<T>(
 
     internal fun setBase(saved: SavedFilter?) {
         base = baseline(saved)
-    }
-
-    internal fun revert() {
-        filter.state = default
     }
 
     private fun baseline(saved: SavedFilter?): T = if (saved == null) default else valueOf(saved, default)

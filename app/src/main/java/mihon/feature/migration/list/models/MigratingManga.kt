@@ -20,12 +20,21 @@ class MigratingManga(
 
     sealed interface SearchResult {
         data object Searching : SearchResult
-        data object NotFound : SearchResult
+
+        /**
+         * @property filteredBy the names of the default saved filters the sources were searched with.
+         */
+        data class NotFound(val filteredBy: List<String> = emptyList()) : SearchResult
+
+        /**
+         * @property filteredBy the name of the default saved filters [manga]'s source was searched with, if it was.
+         */
         data class Success(
             val manga: Manga,
             val chapterCount: Int,
             val latestChapter: Double?,
             val source: String,
+            val filteredBy: String? = null,
         ) : SearchResult
     }
 }

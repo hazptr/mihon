@@ -73,6 +73,21 @@ object SavedFilters {
         return saved.count { savedFilter -> slots[keyOf(savedFilter)]?.setTo(savedFilter) != true }
     }
 
+    /**
+     * Sets the filters in [index], a fresh list from the source, to the values in [saved] only if each of them has a
+     * filter and option to go to.
+     *
+     * @return whether the values were set.
+     */
+    fun restoreFully(saved: List<SavedFilter>, index: Index): Boolean {
+        val slots = index.slots.associateBy { it.key }
+        val targets = saved.map { savedFilter ->
+            slots[keyOf(savedFilter)]?.takeIf { it.fits(savedFilter) } ?: return false
+        }
+        targets.forEachIndexed { i, slot -> slot.setTo(saved[i]) }
+        return true
+    }
+
     fun encode(saved: List<SavedFilter>): String {
         return json.encodeToString(saved)
     }
@@ -112,6 +127,18 @@ object SavedFilters {
                 }
                 else -> null
             }
+        }
+
+        /**
+         * Whether [setTo] can set the filter to [saved].
+         */
+        fun fits(saved: SavedFilter): Boolean = when (filter) {
+            is Filter.CheckBox, is Filter.TriState, is Filter.Text -> true
+            is Filter.Select<*> -> indexOfOption(labels!!, (saved as SavedFilter.Select).value, saved.index) != null
+            is Filter.Sort -> (saved as SavedFilter.Sort).value
+                ?.let { indexOfOption(labels!!, it.label, it.index) != null }
+                ?: true
+            else -> false
         }
 
         /**

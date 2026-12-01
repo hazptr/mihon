@@ -30,6 +30,11 @@ SELECT id, source_id, name, query, filters, is_default, hidden, sort_order
 FROM saved_search
 WHERE source_id = :sourceId AND is_default = 1;
 
+getDefaults:
+SELECT id, source_id, name, query, filters, is_default, hidden, sort_order
+FROM saved_search
+WHERE is_default = 1;
+
 nameExists:
 SELECT EXISTS(SELECT 1 FROM saved_search WHERE source_id = :sourceId AND name = :name);
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.components.FilteredByMarker
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.manga.components.MangaCover
@@ -76,6 +77,7 @@ fun MigrationListScreenContent(
     onSkip: (Long) -> Unit,
     onMigrate: (Long) -> Unit,
     onCopy: (Long) -> Unit,
+    onRetryWithoutDefaults: (Long) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     Scaffold(
@@ -169,6 +171,7 @@ fun MigrationListScreenContent(
                         onSkip = { onSkip(item.manga.id) },
                         onMigrate = { onMigrate(item.manga.id) },
                         onCopy = { onCopy(item.manga.id) },
+                        onRetryWithoutDefaults = { onRetryWithoutDefaults(item.manga.id) },
                     )
                 }
             }
@@ -184,6 +187,7 @@ fun MigrationListItem(
     chapterCount: Int,
     latestChapter: Double?,
     onClick: () -> Unit,
+    filteredBy: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -234,12 +238,16 @@ fun MigrationListItem(
                 .padding(MaterialTheme.padding.extraSmall),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = source,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = source,
+                    modifier = Modifier.weight(1f, fill = false),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (filteredBy != null) FilteredByMarker(filteredBy)
+            }
             val formattedLatestChapters = remember(latestChapter) {
                 latestChapter?.let(::formatChapterNumber)
             }
@@ -275,7 +283,7 @@ fun MigrationListItemResult(
                     CircularProgressIndicator()
                 }
             }
-            MigratingManga.SearchResult.NotFound -> {
+            is MigratingManga.SearchResult.NotFound -> {
                 Column(
                     Modifier
                         .widthIn(max = 150.dp)
@@ -291,11 +299,17 @@ fun MigrationListItemResult(
                             .clip(MaterialTheme.shapes.extraSmall),
                         contentScale = ContentScale.Crop,
                     )
-                    Text(
-                        text = stringResource(MR.strings.migrationListScreen_noMatchFoundText),
+                    Row(
                         modifier = Modifier.padding(MaterialTheme.padding.extraSmall),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.migrationListScreen_noMatchFoundText),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        if (result.filteredBy.isNotEmpty()) FilteredByMarker(result.filteredBy.joinToString())
+                    }
                 }
             }
             is MigratingManga.SearchResult.Success -> {
@@ -306,6 +320,7 @@ fun MigrationListItemResult(
                     chapterCount = result.chapterCount,
                     latestChapter = result.latestChapter,
                     onClick = { onItemClick(result.manga) },
+                    filteredBy = result.filteredBy,
                 )
             }
         }
@@ -320,6 +335,7 @@ private fun MigrationListItemAction(
     onSkip: () -> Unit,
     onMigrate: () -> Unit,
     onCopy: () -> Unit,
+    onRetryWithoutDefaults: () -> Unit,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val closeMenu = { menuExpanded = false }
@@ -333,7 +349,7 @@ private fun MigrationListItemAction(
                     )
                 }
             }
-            MigratingManga.SearchResult.NotFound, is MigratingManga.SearchResult.Success -> {
+            is MigratingManga.SearchResult.NotFound, is MigratingManga.SearchResult.Success -> {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.MoreVert,
@@ -352,6 +368,21 @@ private fun MigrationListItemAction(
                             onSearchManually()
                         },
                     )
+                    val filtered = when (result) {
+                        is MigratingManga.SearchResult.NotFound -> result.filteredBy.isNotEmpty()
+                        is MigratingManga.SearchResult.Success -> result.filteredBy != null
+                    }
+                    if (filtered) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(MR.strings.migrationListScreen_retryWithoutDefaultActionLabel))
+                            },
+                            onClick = {
+                                closeMenu()
+                                onRetryWithoutDefaults()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(MR.strings.migrationListScreen_skipActionLabel)) },
                         onClick = {

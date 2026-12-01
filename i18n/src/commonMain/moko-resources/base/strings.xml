@@ -786,6 +786,7 @@
     <string name="savedFilters.defaultNotApplied">Couldn\'t apply the default filters \"%1$s\"</string>
     <string name="savedFilters.saveFailed">Couldn\'t save filters</string>
     <string name="savedFilters.updateFailed">Couldn\'t update saved filters</string>
+    <string name="savedFilters.filteredBy">Filtered by \"%1$s\"</string>
     <string name="sourceFilterSheet.notLoaded">Couldn\'t load the source\'s filters</string>
     <string name="sourceFilterSheet.searchPlaceholder">Search filters</string>
     <string name="sourceFilterSheet.clearSearch">Clear search</string>
@@ -1113,6 +1114,7 @@
     <string name="migrationListScreen.skipActionLabel">Don\'t migrate</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrate now</string>
     <string name="migrationListScreen.copyNowActionLabel">Copy now</string>
+    <string name="migrationListScreen.retryWithoutDefaultActionLabel">Retry without default filters</string>
     <string name="migrationListScreen.exitDialogTitle">Stop migrating?</string>
     <string name="migrationListScreen.exitDialog.stopLabel">Stop</string>
     <string name="migrationListScreen.exitDialog.cancelLabel">Cancel</string>

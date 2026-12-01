@@ -140,6 +140,32 @@ class SavedFiltersTest {
     }
 
     @Test
+    fun `a full restore sets nothing unless every saved value fits`() {
+        val filters = sourceFilters()
+        filters.find<CheckBox>("Completed").state = true
+        filters.find<Select>("Status").state = 2
+        filters.find<Sort>("Sort by").state = Filter.Sort.Selection(index = 1, ascending = true)
+        val saved = save(filters, sourceFilters())
+
+        val renamed = FilterList(
+            CheckBox("Completed"),
+            Select("Status", arrayOf("Any", "Ongoing", "Finished")),
+            Sort("Sort by", arrayOf("Popular", "Latest"), Filter.Sort.Selection(0, false)),
+        )
+        val before = renamed.states()
+        SavedFilters.restoreFully(saved, SavedFilters.index(renamed)) shouldBe false
+        renamed.states() shouldBe before
+
+        val missing = FilterList(Select("Status", arrayOf("Any", "Ongoing", "Completed")))
+        SavedFilters.restoreFully(saved, SavedFilters.index(missing)) shouldBe false
+        missing.find<Select>("Status").state shouldBe 0
+
+        val same = sourceFilters()
+        SavedFilters.restoreFully(saved, SavedFilters.index(same)) shouldBe true
+        same.states() shouldBe filters.states()
+    }
+
+    @Test
     fun `options sharing a label are told apart by index`() {
         val defaults = {
             FilterList(
