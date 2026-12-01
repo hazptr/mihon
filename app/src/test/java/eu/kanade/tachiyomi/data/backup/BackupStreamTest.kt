@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
+import eu.kanade.tachiyomi.data.backup.models.BackupListingOrder
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
@@ -96,6 +97,7 @@ class BackupStreamTest {
             .write(encode(Backup(listOf(third), backupExtensionStores = backup.backupExtensionStores)))
             .write(encode(Backup(emptyList(), backupSourcePreferences = backup.backupSourcePreferences)))
             .write(encode(Backup(emptyList(), backupSavedSearches = backup.backupSavedSearches)))
+            .write(encode(Backup(emptyList(), backupListingOrders = backup.backupListingOrders)))
             .readByteArray()
 
         val (entries, metadata) = read(input)
@@ -238,5 +240,6 @@ class BackupStreamTest {
                 hidden = true,
             ),
         ),
+        backupListingOrders = listOf(BackupListingOrder(sourceId = 1L, popular = 3, latest = 0)),
     )
 }

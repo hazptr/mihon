@@ -302,9 +302,10 @@ fun BrowseSourceScreen(
         }
         is BrowseSourceViewModel.Dialog.ManageSavedFilters -> {
             SavedFiltersSheet(
+                listings = state.listings,
                 savedSearches = state.savedSearches,
                 onDismissRequest = onDismissRequest,
-                onReorder = viewModel::reorderSavedFilters,
+                onReorder = viewModel::reorderListings,
                 onEdit = viewModel::openEditFilter,
                 onSetHidden = viewModel::setSavedFiltersHidden,
                 onSetDefault = viewModel::setDefaultFilters,

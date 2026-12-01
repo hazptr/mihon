@@ -1,6 +1,7 @@
 package mihon.domain.savedsearch.repository
 
 import kotlinx.coroutines.flow.Flow
+import mihon.domain.savedsearch.model.ListingOrder
 import mihon.domain.savedsearch.model.SavedFilter
 import mihon.domain.savedsearch.model.SavedSearch
 import mihon.domain.savedsearch.model.StoredSavedSearch
@@ -25,7 +26,7 @@ interface SavedSearchRepository {
     suspend fun getAllStored(): List<StoredSavedSearch>
 
     /**
-     * Saves the search after the source's others.
+     * Saves the search after the source's others, and after its Popular and Latest.
      *
      * @return its id, or null without saving when the source has a saved search whose name differs at most in the case
      * of ASCII letters.
@@ -40,10 +41,12 @@ interface SavedSearchRepository {
     suspend fun update(id: Long, name: String, query: String?, filters: List<SavedFilter>): Boolean
 
     /**
-     * Inserts the searches whose source doesn't already have one with the same name, compared as in [insert], in the
-     * given order after the source's others. One marked default stays default only if its source has no default yet.
+     * Inserts the searches whose source doesn't already have one with the same name, compared as in [insert], after
+     * the source's others, keeping their sort orders apart. One marked default stays default only if its source has no
+     * default yet. A source with neither saved searches nor a listing order takes its order from [listingOrders], by
+     * source id.
      */
-    suspend fun insertAllIfAbsent(searches: List<StoredSavedSearch>)
+    suspend fun insertAllIfAbsent(searches: List<StoredSavedSearch>, listingOrders: Map<Long, ListingOrder>)
 
     /**
      * Makes the saved search [id] the source's default, or leaves the source without one when [id] is null.
@@ -51,9 +54,20 @@ interface SavedSearchRepository {
     suspend fun setDefault(sourceId: Long, id: Long?)
 
     /**
-     * Puts the saved searches [ids], all of one source, in that order.
+     * Where the source's Popular and Latest go among its saved searches.
      */
-    suspend fun reorder(ids: List<Long>)
+    fun getListingOrderAsFlow(sourceId: Long): Flow<ListingOrder>
+
+    /**
+     * The listing orders of the sources that have one, by source id.
+     */
+    suspend fun getAllListingOrders(): Map<Long, ListingOrder>
+
+    /**
+     * Gives the source's saved searches the sort orders in [sortOrders], by id, and puts Popular and Latest at
+     * [listingOrder].
+     */
+    suspend fun reorder(sourceId: Long, sortOrders: Map<Long, Long>, listingOrder: ListingOrder)
 
     suspend fun setHidden(id: Long, hidden: Boolean)
 

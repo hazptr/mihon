@@ -10,15 +10,18 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import logcat.LogPriority
+import mihon.domain.savedsearch.model.ListingOrder
 import mihon.domain.savedsearch.model.SavedFilter
 import mihon.domain.savedsearch.model.SavedFilters
 import mihon.domain.savedsearch.model.SavedSearch
 import mihon.domain.savedsearch.model.StoredSavedSearch
+import mihon.domain.savedsearch.model.restoreOffset
 import mihon.domain.savedsearch.model.undeleted
 import mihon.domain.savedsearch.repository.SavedSearchRepository
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.data.subscribeToOneOrNull
 
 @Inject
 @SingleIn(AppScope::class)
@@ -75,17 +78,29 @@ class SavedSearchRepositoryImpl(
         }
     }
 
-    override suspend fun insertAllIfAbsent(searches: List<StoredSavedSearch>) {
+    override suspend fun insertAllIfAbsent(searches: List<StoredSavedSearch>, listingOrders: Map<Long, ListingOrder>) {
         database.transaction {
-            searches.forEach {
-                database.saved_searchQueries.insertIfAbsent(
-                    sourceId = it.sourceId,
-                    name = it.name,
-                    query = it.query,
-                    filters = it.filters,
-                    isDefault = it.isDefault && !database.saved_searchQueries.hasDefault(it.sourceId).awaitAsOne(),
-                    hidden = it.hidden,
-                )
+            val bySource = searches.groupBy { it.sourceId }
+            (bySource.keys + listingOrders.keys).forEach { sourceId ->
+                val sortOrders = database.saved_searchQueries.sortOrdersBySourceId(sourceId).awaitAsList()
+                val listingOrder = database.listing_orderQueries.getBySourceId(sourceId, ::ListingOrder)
+                    .awaitAsOneOrNull()
+                val offset = restoreOffset(sortOrders, listingOrder)
+                bySource[sourceId].orEmpty().forEach {
+                    database.saved_searchQueries.insertIfAbsent(
+                        sourceId = it.sourceId,
+                        name = it.name,
+                        query = it.query,
+                        filters = it.filters,
+                        isDefault = it.isDefault && !database.saved_searchQueries.hasDefault(it.sourceId).awaitAsOne(),
+                        hidden = it.hidden,
+                        sortOrder = offset + it.sortOrder,
+                    )
+                }
+                val restoredOrder = listingOrders[sourceId]
+                if (restoredOrder != null && listingOrder == null && sortOrders.isEmpty()) {
+                    database.listing_orderQueries.upsert(sourceId, restoredOrder.popular, restoredOrder.latest)
+                }
             }
         }
     }
@@ -97,9 +112,23 @@ class SavedSearchRepositoryImpl(
         }
     }
 
-    override suspend fun reorder(ids: List<Long>) {
+    override fun getListingOrderAsFlow(sourceId: Long): Flow<ListingOrder> {
+        return database.listing_orderQueries.getBySourceId(sourceId, ::ListingOrder)
+            .subscribeToOneOrNull()
+            .map { it ?: ListingOrder.DEFAULT }
+    }
+
+    override suspend fun getAllListingOrders(): Map<Long, ListingOrder> {
+        return database.listing_orderQueries
+            .getAll { sourceId, popular, latest -> sourceId to ListingOrder(popular, latest) }
+            .awaitAsList()
+            .toMap()
+    }
+
+    override suspend fun reorder(sourceId: Long, sortOrders: Map<Long, Long>, listingOrder: ListingOrder) {
         database.transaction {
-            ids.forEachIndexed { index, id -> database.saved_searchQueries.setSortOrder(index.toLong(), id) }
+            sortOrders.forEach { (id, sortOrder) -> database.saved_searchQueries.setSortOrder(sortOrder, id) }
+            database.listing_orderQueries.upsert(sourceId, listingOrder.popular, listingOrder.latest)
         }
     }
 

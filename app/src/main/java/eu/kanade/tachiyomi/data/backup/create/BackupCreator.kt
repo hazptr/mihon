@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupListingOrder
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
@@ -103,6 +104,7 @@ class BackupCreator(
                         writer.writeEntry(manga)
                         sourceIds += manga.source
                     }
+                    val (savedSearches, listingOrders) = backupSavedSearches(options)
                     writer.writeMetadata(
                         Backup(
                             backupManga = emptyList(),
@@ -111,7 +113,8 @@ class BackupCreator(
                             backupPreferences = backupAppPreferences(options),
                             backupExtensionStores = backupExtensionStores(options),
                             backupSourcePreferences = backupSourcePreferences(options),
-                            backupSavedSearches = backupSavedSearches(options),
+                            backupSavedSearches = savedSearches,
+                            backupListingOrders = listingOrders,
                         ),
                     )
                     if (writer.isEmpty) {
@@ -169,8 +172,10 @@ class BackupCreator(
         return preferenceBackupCreator.createSource(includePrivatePreferences = options.privateSettings)
     }
 
-    private suspend fun backupSavedSearches(options: BackupOptions): List<BackupSavedSearch> {
-        if (!options.sourceSettings) return emptyList()
+    private suspend fun backupSavedSearches(
+        options: BackupOptions,
+    ): Pair<List<BackupSavedSearch>, List<BackupListingOrder>> {
+        if (!options.sourceSettings) return emptyList<BackupSavedSearch>() to emptyList()
 
         return savedSearchesBackupCreator()
     }

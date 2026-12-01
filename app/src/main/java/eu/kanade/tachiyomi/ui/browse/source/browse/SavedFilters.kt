@@ -315,14 +315,15 @@ private fun NameError(error: String?) {
 }
 
 /**
- * The source's saved filters, to reorder by dragging, make the default, hide from the browse screen, rename, edit and
- * delete.
+ * The source's listings, to reorder by dragging, and its saved filters, to make the default, hide from the browse
+ * screen, rename, edit and delete.
  */
 @Composable
 fun SavedFiltersSheet(
+    listings: List<BrowseListing>,
     savedSearches: List<SavedSearch>,
     onDismissRequest: () -> Unit,
-    onReorder: (List<SavedSearch>) -> Unit,
+    onReorder: (List<BrowseListing>) -> Unit,
     onEdit: (SavedSearch) -> Unit,
     onSetHidden: (SavedSearch, hidden: Boolean) -> Unit,
     onSetDefault: (SavedSearch?) -> Unit,
@@ -330,16 +331,16 @@ fun SavedFiltersSheet(
     onDelete: (SavedSearch) -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
-    val items = remember { savedSearches.toMutableStateList() }
+    val items = remember { listings.toMutableStateList() }
     val listState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
         items.add(to.index, items.removeAt(from.index))
     }
     // A change that came in during a drag is taken in once it ends
-    LaunchedEffect(savedSearches, reorderableState.isAnyItemDragging) {
+    LaunchedEffect(listings, reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
             items.clear()
-            items.addAll(savedSearches)
+            items.addAll(listings)
         }
     }
 
@@ -358,28 +359,44 @@ fun SavedFiltersSheet(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
-                    itemsIndexed(items, key = { _, it -> it.id }) { index, savedSearch ->
-                        ReorderableItem(reorderableState, key = savedSearch.id) { isDragging ->
+                    itemsIndexed(items, key = { _, it -> it.key }) { index, listing ->
+                        ReorderableItem(reorderableState, key = listing.key) { isDragging ->
                             val move = { to: Int ->
                                 items.add(to, items.removeAt(index))
                                 onReorder(items.toList())
                             }
-                            SavedFiltersListItem(
-                                savedSearch = savedSearch,
-                                isDragging = isDragging,
-                                expanded = expanded == savedSearch.id,
-                                onExpandedChange = { expand -> expanded = savedSearch.id.takeIf { expand } },
-                                savedSearches = savedSearches,
-                                onSetHidden = { onSetHidden(savedSearch, !savedSearch.hidden) },
-                                onSetDefault = { onSetDefault(savedSearch.takeIf { !it.isDefault }) },
-                                onRename = { name, onResult -> onRename(savedSearch, name, onResult) },
-                                onEdit = { onEdit(savedSearch) },
-                                onDelete = { onDelete(savedSearch) },
-                                onMoveUp = if (index > 0) ({ move(index - 1) }) else null,
-                                onMoveDown = if (index < items.lastIndex) ({ move(index + 1) }) else null,
-                                onDragStarted = collapse,
-                                onDragStopped = { onReorder(items.toList()) },
-                            )
+                            val onMoveUp = if (index > 0) ({ move(index - 1) }) else null
+                            val onMoveDown = if (index < items.lastIndex) ({ move(index + 1) }) else null
+                            val onDragStopped = { onReorder(items.toList()) }
+                            when (listing) {
+                                is BrowseListing.Saved -> {
+                                    val savedSearch = listing.savedSearch
+                                    SavedFiltersListItem(
+                                        savedSearch = savedSearch,
+                                        isDragging = isDragging,
+                                        expanded = expanded == savedSearch.id,
+                                        onExpandedChange = { expand -> expanded = savedSearch.id.takeIf { expand } },
+                                        savedSearches = savedSearches,
+                                        onSetHidden = { onSetHidden(savedSearch, !savedSearch.hidden) },
+                                        onSetDefault = { onSetDefault(savedSearch.takeIf { !it.isDefault }) },
+                                        onRename = { name, onResult -> onRename(savedSearch, name, onResult) },
+                                        onEdit = { onEdit(savedSearch) },
+                                        onDelete = { onDelete(savedSearch) },
+                                        onMoveUp = onMoveUp,
+                                        onMoveDown = onMoveDown,
+                                        onDragStarted = collapse,
+                                        onDragStopped = onDragStopped,
+                                    )
+                                }
+                                BrowseListing.Popular, BrowseListing.Latest -> ListingListItem(
+                                    listing = listing,
+                                    isDragging = isDragging,
+                                    onMoveUp = onMoveUp,
+                                    onMoveDown = onMoveDown,
+                                    onDragStarted = collapse,
+                                    onDragStopped = onDragStopped,
+                                )
+                            }
                         }
                     }
                 }
@@ -387,6 +404,63 @@ fun SavedFiltersSheet(
             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
+}
+
+private val BrowseListing.key: Any
+    get() = when (this) {
+        BrowseListing.Popular, BrowseListing.Latest -> toString()
+        is BrowseListing.Saved -> savedSearch.id
+    }
+
+@Composable
+private fun ReorderableCollectionItemScope.ListingListItem(
+    listing: BrowseListing,
+    isDragging: Boolean,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+    onDragStarted: () -> Unit,
+    onDragStopped: () -> Unit,
+) {
+    val moveActions = moveActions(onMoveUp, onMoveDown)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = if (isDragging) 4.dp else 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .semantics(mergeDescendants = true) { customActions = moveActions }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.DragHandle,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(MaterialTheme.padding.medium)
+                    .draggableHandle(onDragStarted = { onDragStarted() }, onDragStopped = { onDragStopped() }),
+            )
+            Icon(
+                imageVector = listing.icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(18.dp),
+            )
+            Text(text = listing.label, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun moveActions(onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?): List<CustomAccessibilityAction> {
+    val moveUpLabel = stringResource(MR.strings.action_moveUp)
+    val moveDownLabel = stringResource(MR.strings.action_moveDown)
+    return listOfNotNull(
+        onMoveUp?.let { CustomAccessibilityAction(moveUpLabel) { it().let { true } } },
+        onMoveDown?.let { CustomAccessibilityAction(moveDownLabel) { it().let { true } } },
+    )
 }
 
 /**
@@ -472,8 +546,7 @@ private fun ReorderableCollectionItemScope.SavedFiltersListItem(
     )
     val editLabel = stringResource(MR.strings.savedFilters_editFilter)
     val deleteLabel = stringResource(MR.strings.action_delete)
-    val moveUpLabel = stringResource(MR.strings.action_moveUp)
-    val moveDownLabel = stringResource(MR.strings.action_moveDown)
+    val moveActions = moveActions(onMoveUp, onMoveDown)
     Surface(
         color = colors.surfaceContainerHigh,
         shadowElevation = if (isDragging) 4.dp else 0.dp,
@@ -485,14 +558,12 @@ private fun ReorderableCollectionItemScope.SavedFiltersListItem(
                     if (expanded) onExpandedChange(false) else renaming = true
                 }
                 .semantics {
-                    customActions = listOfNotNull(
+                    customActions = listOf(
                         CustomAccessibilityAction(editLabel) { onEdit().let { true } },
                         CustomAccessibilityAction(defaultLabel) { onSetDefault().let { true } },
                         CustomAccessibilityAction(hiddenLabel) { onSetHidden().let { true } },
                         CustomAccessibilityAction(deleteLabel) { onDelete().let { true } },
-                        onMoveUp?.let { CustomAccessibilityAction(moveUpLabel) { it().let { true } } },
-                        onMoveDown?.let { CustomAccessibilityAction(moveDownLabel) { it().let { true } } },
-                    )
+                    ) + moveActions
                 }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

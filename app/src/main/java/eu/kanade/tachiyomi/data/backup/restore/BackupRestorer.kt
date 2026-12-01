@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupListingOrder
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
@@ -137,7 +138,11 @@ class BackupRestorer(
                 )
             }
             if (options.sourceSettings) {
-                restoreSourcePreferences(backup.backupSourcePreferences, backup.backupSavedSearches)
+                restoreSourcePreferences(
+                    backup.backupSourcePreferences,
+                    backup.backupSavedSearches,
+                    backup.backupListingOrders,
+                )
             }
             if (options.libraryEntries) {
                 restoreManga(
@@ -243,11 +248,12 @@ class BackupRestorer(
     private fun CoroutineScope.restoreSourcePreferences(
         preferences: List<BackupSourcePreferences>,
         savedSearches: List<BackupSavedSearch>,
+        listingOrders: List<BackupListingOrder>,
     ) = launch {
         ensureActive()
         preferenceRestorer.restoreSource(preferences)
         try {
-            savedSearchRestorer(savedSearches)
+            savedSearchRestorer(savedSearches, listingOrders)
         } catch (e: Exception) {
             ensureActive()
             errors.add(Date() to "${context.stringResource(MR.strings.savedFilters_label)}: ${e.message}")

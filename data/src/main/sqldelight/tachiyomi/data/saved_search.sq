@@ -41,7 +41,16 @@ SELECT EXISTS(SELECT 1 FROM saved_search WHERE source_id = :sourceId AND name = 
 -- Not RETURNING, as SQLDelight runs that as a query, which doesn't notify those listening to the table
 insert:
 INSERT INTO saved_search(source_id, name, query, filters, sort_order)
-VALUES (:sourceId, :name, :query, :filters, (SELECT coalesce(max(sort_order), -1) + 1 FROM saved_search WHERE source_id = :sourceId));
+VALUES (
+    :sourceId,
+    :name,
+    :query,
+    :filters,
+    max(
+        (SELECT coalesce(max(sort_order), -1) FROM saved_search WHERE source_id = :sourceId),
+        coalesce((SELECT max(popular, latest) FROM listing_order WHERE source_id = :sourceId), -1)
+    ) + 1
+);
 
 lastInsertedId:
 SELECT last_insert_rowid();
@@ -60,8 +69,13 @@ WHERE id = :id;
 
 insertIfAbsent:
 INSERT INTO saved_search(source_id, name, query, filters, is_default, hidden, sort_order)
-VALUES (:sourceId, :name, :query, :filters, :isDefault, :hidden, (SELECT coalesce(max(sort_order), -1) + 1 FROM saved_search WHERE source_id = :sourceId))
+VALUES (:sourceId, :name, :query, :filters, :isDefault, :hidden, :sortOrder)
 ON CONFLICT(source_id, name) DO NOTHING;
+
+sortOrdersBySourceId:
+SELECT sort_order
+FROM saved_search
+WHERE source_id = :sourceId;
 
 hasDefault:
 SELECT EXISTS(SELECT 1 FROM saved_search WHERE source_id = :sourceId AND is_default = 1);

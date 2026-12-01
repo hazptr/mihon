@@ -1,0 +1,5 @@
+CREATE TABLE listing_order(
+    source_id INTEGER NOT NULL PRIMARY KEY,
+    popular INTEGER NOT NULL,
+    latest INTEGER NOT NULL
+);

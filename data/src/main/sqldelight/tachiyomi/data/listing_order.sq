@@ -1,0 +1,21 @@
+CREATE TABLE listing_order(
+    source_id INTEGER NOT NULL PRIMARY KEY,
+    popular INTEGER NOT NULL,
+    latest INTEGER NOT NULL
+);
+
+getBySourceId:
+SELECT popular, latest
+FROM listing_order
+WHERE source_id = :sourceId;
+
+getAll:
+SELECT source_id, popular, latest
+FROM listing_order;
+
+upsert:
+INSERT INTO listing_order(source_id, popular, latest)
+VALUES (:sourceId, :popular, :latest)
+ON CONFLICT(source_id) DO UPDATE SET
+    popular = excluded.popular,
+    latest = excluded.latest;

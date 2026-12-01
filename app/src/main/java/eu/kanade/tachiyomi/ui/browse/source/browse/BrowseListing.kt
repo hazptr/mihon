@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.browse
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import mihon.domain.savedsearch.model.ListingOrder
 import mihon.domain.savedsearch.model.SavedSearch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Bookmark
@@ -42,10 +43,37 @@ val BrowseListing.label: String
     }
 
 /**
- * Popular, Latest when the source has it, then [savedSearches] in their order.
+ * The source's listings in the user's order: [savedSearches] in theirs, with Popular and Latest where [order] puts
+ * them, ahead of saved searches they tie with.
  */
-fun browseListings(savedSearches: List<SavedSearch>, supportsLatest: Boolean): List<BrowseListing> = buildList {
-    add(BrowseListing.Popular)
-    if (supportsLatest) add(BrowseListing.Latest)
-    savedSearches.forEach { add(BrowseListing.Saved(it)) }
+fun browseListings(
+    savedSearches: List<SavedSearch>,
+    order: ListingOrder,
+    supportsLatest: Boolean,
+): List<BrowseListing> {
+    val ranked = buildList {
+        add(Triple(order.popular, 0, BrowseListing.Popular))
+        if (supportsLatest) add(Triple(order.latest, 1, BrowseListing.Latest))
+        savedSearches.forEach { add(Triple(it.sortOrder, 2, BrowseListing.Saved(it))) }
+    }
+    return ranked.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+}
+
+/**
+ * The sort orders, by saved search id, and the listing order that put [listings] in their order. Latest keeps its
+ * place in [previous] when it isn't listed.
+ */
+fun listingOrders(listings: List<BrowseListing>, previous: ListingOrder): Pair<Map<Long, Long>, ListingOrder> {
+    var popular = previous.popular
+    var latest = previous.latest
+    val sortOrders = HashMap<Long, Long>()
+    listings.forEachIndexed { index, listing ->
+        val order = index.toLong()
+        when (listing) {
+            BrowseListing.Popular -> popular = order
+            BrowseListing.Latest -> latest = order
+            is BrowseListing.Saved -> sortOrders[listing.savedSearch.id] = order
+        }
+    }
+    return sortOrders to ListingOrder(popular, latest)
 }

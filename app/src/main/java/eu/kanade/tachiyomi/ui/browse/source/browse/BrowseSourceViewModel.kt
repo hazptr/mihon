@@ -62,6 +62,7 @@ import mihon.domain.savedsearch.interactor.SetDefaultSavedSearch
 import mihon.domain.savedsearch.interactor.SetSavedSearchHidden
 import mihon.domain.savedsearch.interactor.UndoDeleteSavedSearch
 import mihon.domain.savedsearch.interactor.UpdateSavedSearch
+import mihon.domain.savedsearch.model.ListingOrder
 import mihon.domain.savedsearch.model.SavedFilter
 import mihon.domain.savedsearch.model.SavedFilters
 import mihon.domain.savedsearch.model.SavedSearch
@@ -173,6 +174,11 @@ class BrowseSourceViewModel(
             getSavedSearches.subscribe(sourceId).collect { savedSearches ->
                 state.update { it.copy(savedSearches = savedSearches) }
                 filterSheet.onSavedSearchesChanged(savedSearches)
+            }
+        }
+        viewModelScope.launch {
+            getSavedSearches.subscribeListingOrder(sourceId).collect { order ->
+                state.update { it.copy(listingOrder = order) }
             }
         }
     }
@@ -571,10 +577,11 @@ class BrowseSourceViewModel(
     }
 
     /**
-     * Puts the saved filters in the order of [savedSearches].
+     * Puts Popular, Latest and the saved filters in the order of [listings].
      */
-    fun reorderSavedFilters(savedSearches: List<SavedSearch>) {
-        launchWrite(Event.UpdateFailed, write = { reorderSavedSearches(savedSearches.map { it.id }) })
+    fun reorderListings(listings: List<BrowseListing>) {
+        val (sortOrders, listingOrder) = listingOrders(listings, state.value.listingOrder)
+        launchWrite(Event.UpdateFailed, write = { reorderSavedSearches(sourceId, sortOrders, listingOrder) })
     }
 
     fun setSavedFiltersHidden(savedSearch: SavedSearch, hidden: Boolean) {
@@ -875,6 +882,7 @@ class BrowseSourceViewModel(
         val withinSavedId: Long? = null,
         val loadedQuery: LoadedQuery? = null,
         val savedSearches: List<SavedSearch> = emptyList(),
+        val listingOrder: ListingOrder = ListingOrder.DEFAULT,
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
 
@@ -904,10 +912,10 @@ class BrowseSourceViewModel(
             }
 
         /**
-         * Popular, Latest and the saved filters.
+         * Popular, Latest and the saved filters in the user's order.
          */
         val listings: List<BrowseListing>
-            get() = browseListings(savedSearches, source?.supportsLatest == true)
+            get() = browseListings(savedSearches, listingOrder, source?.supportsLatest == true)
 
         /**
          * The listings with a chip: all but hidden saved filters, unless they are active.
