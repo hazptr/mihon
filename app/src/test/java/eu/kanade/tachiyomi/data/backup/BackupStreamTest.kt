@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
@@ -94,6 +95,7 @@ class BackupStreamTest {
             .write(encode(Backup(emptyList(), backupPreferences = backup.backupPreferences)))
             .write(encode(Backup(listOf(third), backupExtensionStores = backup.backupExtensionStores)))
             .write(encode(Backup(emptyList(), backupSourcePreferences = backup.backupSourcePreferences)))
+            .write(encode(Backup(emptyList(), backupSavedSearches = backup.backupSavedSearches)))
             .readByteArray()
 
         val (entries, metadata) = read(input)
@@ -223,6 +225,17 @@ class BackupStreamTest {
                 isLegacy = false,
                 extensionListUrl = null,
                 iconUrl = "https://example.org/icon.png",
+            ),
+        ),
+        backupSavedSearches = listOf(
+            BackupSavedSearch(
+                sourceId = 1L,
+                name = "Completed",
+                query = "magic",
+                filters = """[{"type":"checkbox","path":["Completed"],"value":true}]""",
+                isDefault = true,
+                sortOrder = 2,
+                hidden = true,
             ),
         ),
     )

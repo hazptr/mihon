@@ -1,0 +1,100 @@
+import kotlin.Boolean;
+
+CREATE TABLE saved_search(
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    source_id INTEGER NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE,
+    query TEXT,
+    filters TEXT NOT NULL,
+    is_default INTEGER AS Boolean NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER AS Boolean NOT NULL DEFAULT 0,
+    UNIQUE(source_id, name)
+);
+
+CREATE UNIQUE INDEX saved_search_default_index ON saved_search(source_id) WHERE is_default = 1;
+
+getAll:
+SELECT source_id, name, query, filters, is_default, sort_order, hidden
+FROM saved_search
+ORDER BY source_id, sort_order, name;
+
+getBySourceId:
+SELECT id, source_id, name, query, filters, is_default, hidden, sort_order
+FROM saved_search
+WHERE source_id = :sourceId
+ORDER BY sort_order, name;
+
+getDefault:
+SELECT id, source_id, name, query, filters, is_default, hidden, sort_order
+FROM saved_search
+WHERE source_id = :sourceId AND is_default = 1;
+
+nameExists:
+SELECT EXISTS(SELECT 1 FROM saved_search WHERE source_id = :sourceId AND name = :name);
+
+-- Not RETURNING, as SQLDelight runs that as a query, which doesn't notify those listening to the table
+insert:
+INSERT INTO saved_search(source_id, name, query, filters, sort_order)
+VALUES (:sourceId, :name, :query, :filters, (SELECT coalesce(max(sort_order), -1) + 1 FROM saved_search WHERE source_id = :sourceId));
+
+lastInsertedId:
+SELECT last_insert_rowid();
+
+nameTakenByOther:
+SELECT EXISTS(
+    SELECT 1 FROM saved_search AS other
+    WHERE other.name = :name AND other.id != :id
+        AND other.source_id = (SELECT source_id FROM saved_search WHERE id = :id)
+);
+
+update:
+UPDATE saved_search
+SET name = :name, query = :query, filters = :filters
+WHERE id = :id;
+
+insertIfAbsent:
+INSERT INTO saved_search(source_id, name, query, filters, is_default, hidden, sort_order)
+VALUES (:sourceId, :name, :query, :filters, :isDefault, :hidden, (SELECT coalesce(max(sort_order), -1) + 1 FROM saved_search WHERE source_id = :sourceId))
+ON CONFLICT(source_id, name) DO NOTHING;
+
+hasDefault:
+SELECT EXISTS(SELECT 1 FROM saved_search WHERE source_id = :sourceId AND is_default = 1);
+
+clearDefault:
+UPDATE saved_search
+SET is_default = 0
+WHERE source_id = :sourceId;
+
+setDefault:
+UPDATE saved_search
+SET is_default = 1
+WHERE id = :id;
+
+setSortOrder:
+UPDATE saved_search
+SET sort_order = :sortOrder
+WHERE id = :id;
+
+setHidden:
+UPDATE saved_search
+SET hidden = :hidden
+WHERE id = :id;
+
+rename:
+UPDATE saved_search
+SET name = :name
+WHERE id = :id;
+
+delete:
+DELETE FROM saved_search
+WHERE id = :id;
+
+namesBySourceId:
+SELECT name
+FROM saved_search
+WHERE source_id = :sourceId;
+
+insertWithId:
+INSERT INTO saved_search(id, source_id, name, query, filters, is_default, hidden, sort_order)
+VALUES (:id, :sourceId, :name, :query, :filters, :isDefault, :hidden, :sortOrder);
