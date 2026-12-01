@@ -760,6 +760,8 @@
     <string name="date">Date</string>
     <string name="savedFilters.label">Saved filters</string>
     <string name="sourceFilterSheet.notLoaded">Couldn\'t load the source\'s filters</string>
+    <string name="sourceFilterSheet.searchPlaceholder">Search filters</string>
+    <string name="sourceFilterSheet.clearSearch">Clear search</string>
     <string name="sourceFilterSheet.reset">Reset to source defaults</string>
     <string name="sourceFilterSheet.expand">Expand</string>
     <string name="sourceFilterSheet.collapse">Collapse</string>

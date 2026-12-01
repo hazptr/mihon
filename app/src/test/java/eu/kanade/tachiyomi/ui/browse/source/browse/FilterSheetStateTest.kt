@@ -32,7 +32,7 @@ class FilterSheetStateTest {
             if (fail) error("broken") else sourceFilters()
         }
         val tree = state.load()!!
-        state.show(tree)
+        state.show(tree, emptyList())
 
         fail = true
         state.load().shouldBeNull()

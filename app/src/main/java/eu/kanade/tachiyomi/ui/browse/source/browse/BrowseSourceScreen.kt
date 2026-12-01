@@ -250,6 +250,7 @@ fun BrowseSourceScreen(
         is BrowseSourceViewModel.Dialog.Filter -> {
             SourceFilterDialog(
                 state = viewModel.filterSheet,
+                filterAlwaysChanges = state.filterAlwaysChanges,
                 onDismissRequest = onDismissRequest,
                 onReset = viewModel::resetFilters,
                 onFilter = viewModel::applySheetFilters,

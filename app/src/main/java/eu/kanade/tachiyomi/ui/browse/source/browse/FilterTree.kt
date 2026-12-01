@@ -1,11 +1,17 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import mihon.domain.savedsearch.model.SavedFilter
+import mihon.domain.savedsearch.model.SavedFilters
+import java.text.Normalizer
+import java.util.Locale
 
 /**
  * The filters of one [FilterList] as the sheet shows them. The tree is built once per list and never changes; each
@@ -13,6 +19,9 @@ import eu.kanade.tachiyomi.source.model.FilterList
  */
 @Stable
 class FilterTree(val filters: FilterList) {
+
+    private val index = SavedFilters.index(filters)
+    private val defaults = SavedFilters.defaults(filters)
 
     val nodes: List<FilterNode>
 
@@ -33,11 +42,11 @@ class FilterTree(val filters: FilterList) {
                     is Filter.Header -> HeaderNode(id, parentId, filter.name)
                     is Filter.Separator -> SeparatorNode(id, parentId)
                     is Filter.Group<*> -> GroupNode(id, parentId, filter.name, build(filter.state, id))
-                    is Filter.CheckBox -> CheckBoxNode(id, parentId, filter)
-                    is Filter.TriState -> TriStateNode(id, parentId, filter)
-                    is Filter.Text -> TextNode(id, parentId, filter)
-                    is Filter.Select<*> -> SelectNode(id, parentId, filter)
-                    is Filter.Sort -> SortNode(id, parentId, filter)
+                    is Filter.CheckBox -> CheckBoxNode(id, parentId, filter, index.keyOf(filter)!!)
+                    is Filter.TriState -> TriStateNode(id, parentId, filter, index.keyOf(filter)!!)
+                    is Filter.Text -> TextNode(id, parentId, filter, index.keyOf(filter)!!)
+                    is Filter.Select<*> -> SelectNode(id, parentId, filter, index.keyOf(filter)!!)
+                    is Filter.Sort -> SortNode(id, parentId, filter, index.keyOf(filter)!!)
                 }
                 layout = 31 * (31 * layout + id.hashCode()) + filter.name.hashCode()
                 when (node) {
@@ -53,11 +62,41 @@ class FilterTree(val filters: FilterList) {
         this.layout = layout
     }
 
+    // The baselines are plain fields set together; reading this makes a change to them observable
+    private var baselines by mutableIntStateOf(0)
+
+    /**
+     * The filters that differ from the source's defaults.
+     */
+    val changed: List<ValueNode<*>> by derivedStateOf { valueNodes.filter { it.isChanged } }
+
+    /**
+     * Whether a filter differs from what the browse screen shows.
+     */
+    val isUnapplied: Boolean by derivedStateOf {
+        baselines
+        valueNodes.any { it.isUnapplied }
+    }
+
+    /**
+     * The values that differ from the source's defaults, as saved filters.
+     */
+    fun saved(): List<SavedFilter> = SavedFilters.diff(index, defaults)
+
     /**
      * Takes in values set on [filters] directly.
      */
     fun readFilters() {
         valueNodes.forEach { it.read() }
+    }
+
+    /**
+     * Takes [saved] as what the browse screen shows, with every other filter at its default.
+     */
+    fun setApplied(saved: List<SavedFilter>) {
+        val byKey = saved.associateBy(SavedFilters::keyOf)
+        valueNodes.forEach { it.setApplied(byKey[it.key]) }
+        baselines++
     }
 }
 
@@ -68,7 +107,9 @@ class FilterTree(val filters: FilterList) {
  * @property parentId the id of the group holding the filter.
  */
 @Stable
-sealed class FilterNode(val id: String, val parentId: String?, val name: String)
+sealed class FilterNode(val id: String, val parentId: String?, val name: String) {
+    internal val searchName = name.normalizeForSearch()
+}
 
 class HeaderNode(id: String, parentId: String?, name: String) : FilterNode(id, parentId, name)
 
@@ -81,11 +122,17 @@ sealed class ValueNode<T>(
     id: String,
     parentId: String?,
     private val filter: Filter<T>,
+    internal val key: SavedFilters.Key,
 ) : FilterNode(id, parentId, filter.name) {
 
-    private var state by mutableStateOf(filter.state)
+    private val default = filter.state
+    private var applied = default
+    private var state by mutableStateOf(default)
 
     val value: T get() = state
+
+    internal val isChanged get() = state != default
+    internal val isUnapplied get() = state != applied
 
     fun set(value: T) {
         filter.state = value
@@ -95,25 +142,98 @@ sealed class ValueNode<T>(
     internal fun read() {
         state = filter.state
     }
+
+    internal fun setApplied(saved: SavedFilter?) {
+        applied = baseline(saved)
+    }
+
+    private fun baseline(saved: SavedFilter?): T = if (saved == null) default else valueOf(saved, default)
+
+    /**
+     * The value [saved] sets this filter to, [otherwise] when it doesn't fit the filter.
+     */
+    protected abstract fun valueOf(saved: SavedFilter, otherwise: T): T
 }
 
-class CheckBoxNode internal constructor(id: String, parentId: String?, filter: Filter.CheckBox) :
-    ValueNode<Boolean>(id, parentId, filter)
+class CheckBoxNode internal constructor(
+    id: String,
+    parentId: String?,
+    filter: Filter.CheckBox,
+    key: SavedFilters.Key,
+) : ValueNode<Boolean>(id, parentId, filter, key) {
+    override fun valueOf(saved: SavedFilter, otherwise: Boolean) = (saved as? SavedFilter.CheckBox)?.value ?: otherwise
+}
 
-class TriStateNode internal constructor(id: String, parentId: String?, filter: Filter.TriState) :
-    ValueNode<Int>(id, parentId, filter)
+class TriStateNode internal constructor(
+    id: String,
+    parentId: String?,
+    filter: Filter.TriState,
+    key: SavedFilters.Key,
+) : ValueNode<Int>(id, parentId, filter, key) {
+    override fun valueOf(saved: SavedFilter, otherwise: Int) = (saved as? SavedFilter.TriState)?.value ?: otherwise
+}
 
-class TextNode internal constructor(id: String, parentId: String?, filter: Filter.Text) :
-    ValueNode<String>(id, parentId, filter)
+class TextNode internal constructor(
+    id: String,
+    parentId: String?,
+    filter: Filter.Text,
+    key: SavedFilters.Key,
+) : ValueNode<String>(id, parentId, filter, key) {
+    override fun valueOf(saved: SavedFilter, otherwise: String) = (saved as? SavedFilter.Text)?.value ?: otherwise
+}
 
-class SelectNode internal constructor(id: String, parentId: String?, filter: Filter.Select<*>) :
-    ValueNode<Int>(id, parentId, filter) {
+class SelectNode internal constructor(
+    id: String,
+    parentId: String?,
+    filter: Filter.Select<*>,
+    key: SavedFilters.Key,
+) : ValueNode<Int>(id, parentId, filter, key) {
     val values: Array<*> = filter.values
     val options: List<String> = values.map { it.toString() }
+    internal val searchOptions = options.map { it.normalizeForSearch() }
+
+    override fun valueOf(saved: SavedFilter, otherwise: Int): Int {
+        if (saved !is SavedFilter.Select) return otherwise
+        return SavedFilters.indexOfOption(options, saved.value, saved.index) ?: otherwise
+    }
 }
 
-class SortNode internal constructor(id: String, parentId: String?, filter: Filter.Sort) :
-    ValueNode<Filter.Sort.Selection?>(id, parentId, filter) {
+class SortNode internal constructor(
+    id: String,
+    parentId: String?,
+    filter: Filter.Sort,
+    key: SavedFilters.Key,
+) : ValueNode<Filter.Sort.Selection?>(id, parentId, filter, key) {
     val options: List<String> = filter.values.asList()
+    internal val searchOptions = options.map { it.normalizeForSearch() }
     internal val optionIds = options.indices.map { "$id/$it" }
+
+    override fun valueOf(saved: SavedFilter, otherwise: Filter.Sort.Selection?): Filter.Sort.Selection? {
+        if (saved !is SavedFilter.Sort) return otherwise
+        val selection = saved.value ?: return null
+        val index = SavedFilters.indexOfOption(options, selection.label, selection.index) ?: return otherwise
+        return Filter.Sort.Selection(index, selection.ascending)
+    }
+}
+
+/**
+ * Lower case without the accents of Latin letters. Marks on other scripts stay, as they tell letters apart there,
+ * like the voicing marks of kana.
+ */
+internal fun String.normalizeForSearch(): String {
+    val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
+    val stripped = StringBuilder(decomposed.length)
+    var latinBase = false
+    var i = 0
+    while (i < decomposed.length) {
+        val codePoint = decomposed.codePointAt(i)
+        if (Character.getType(codePoint) == Character.NON_SPACING_MARK.toInt()) {
+            if (!latinBase) stripped.appendCodePoint(codePoint)
+        } else {
+            latinBase = Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN
+            stripped.appendCodePoint(codePoint)
+        }
+        i += Character.charCount(codePoint)
+    }
+    return Normalizer.normalize(stripped, Normalizer.Form.NFC).lowercase(Locale.ROOT)
 }

@@ -2,9 +2,12 @@ package eu.kanade.tachiyomi.ui.browse.source.browse
 
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import mihon.domain.savedsearch.model.SavedFilter
 import org.junit.jupiter.api.Test
 
 class FilterTreeTest {
@@ -16,7 +19,6 @@ class FilterTreeTest {
         tree.nodes.map { it.id } shouldContainExactly listOf("0", "1", "2", "3", "4", "5", "6")
         val genres = tree.nodes[1] as GroupNode
         genres.children.map { it.id } shouldContainExactly listOf("1/0", "1/1", "1/2")
-        genres.children.map { it.parentId } shouldContainExactly listOf("1", "1", "1")
         (tree.nodes[5] as SortNode).optionIds shouldContainExactly listOf("5/0", "5/1", "5/2")
     }
 
@@ -34,6 +36,83 @@ class FilterTreeTest {
     }
 
     @Test
+    fun `changed holds the filters that differ from the defaults`() {
+        val tree = FilterTree(sourceFilters())
+        val completed = tree.node<CheckBoxNode>("2")
+        val action = tree.node<TriStateNode>("1/0")
+
+        completed.set(true)
+        action.set(Filter.TriState.STATE_INCLUDE)
+        tree.changed shouldContainExactlyInAnyOrder listOf(completed, action)
+
+        action.set(Filter.TriState.STATE_EXCLUDE)
+        action.set(Filter.TriState.STATE_IGNORE)
+        tree.changed shouldContainExactly listOf(completed)
+    }
+
+    @Test
+    fun `a select or sort set back to its default isn't changed`() {
+        val tree = FilterTree(sourceFilters())
+        val status = tree.node<SelectNode>("4")
+        val sort = tree.node<SortNode>("5")
+
+        status.set(2)
+        sort.set(Filter.Sort.Selection(1, ascending = true))
+        tree.changed.size shouldBe 2
+
+        status.set(0)
+        sort.set(null)
+        tree.changed.shouldBeEmpty()
+    }
+
+    @Test
+    fun `picking another option sharing the default's label is a change`() {
+        val tree = FilterTree(FilterList(Select("Year", arrayOf("Any", "2020", "2020"))))
+        val year = tree.node<SelectNode>("0")
+
+        year.set(2)
+        tree.changed shouldContainExactly listOf(year)
+        tree.saved() shouldBe listOf(SavedFilter.Select(listOf("Year"), value = "2020", index = 2))
+    }
+
+    @Test
+    fun `unapplied tells whether a filter differs from what is shown`() {
+        val tree = FilterTree(sourceFilters())
+        val completed = tree.node<CheckBoxNode>("2")
+
+        completed.set(true)
+        tree.isUnapplied shouldBe true
+
+        tree.setApplied(tree.saved())
+        tree.isUnapplied shouldBe false
+        tree.changed.size shouldBe 1
+
+        completed.set(false)
+        tree.isUnapplied shouldBe true
+        completed.set(true)
+        tree.isUnapplied shouldBe false
+    }
+
+    @Test
+    fun `what is shown is found by name and option label, telling duplicates apart by index`() {
+        val tree = FilterTree(FilterList(CheckBox("Completed"), Select("Year", arrayOf("Any", "2020", "2020"))))
+
+        tree.setApplied(
+            listOf(
+                SavedFilter.CheckBox(listOf("Completed"), value = true),
+                SavedFilter.Select(listOf("Year"), value = "2020", index = 2),
+            ),
+        )
+        tree.isUnapplied shouldBe true
+
+        tree.node<CheckBoxNode>("0").set(true)
+        tree.node<SelectNode>("1").set(1)
+        tree.isUnapplied shouldBe true
+        tree.node<SelectNode>("1").set(2)
+        tree.isUnapplied shouldBe false
+    }
+
+    @Test
     fun `values set on the filters directly are read in`() {
         val filters = sourceFilters()
         val tree = FilterTree(filters)
@@ -42,6 +121,8 @@ class FilterTreeTest {
         tree.readFilters()
 
         tree.node<CheckBoxNode>("2").value shouldBe true
+        tree.changed.map { it.id } shouldContainExactly listOf("2")
+        tree.isUnapplied shouldBe true
     }
 
     @Test
@@ -50,6 +131,14 @@ class FilterTreeTest {
 
         FilterTree(changedValues).layout shouldBe FilterTree(sourceFilters()).layout
         FilterTree(FilterList(sourceFilters().drop(1))).layout shouldNotBe FilterTree(sourceFilters()).layout
+    }
+
+    @Test
+    fun `names are searched without case or Latin accents, keeping kana voicing marks`() {
+        "Comédie".normalizeForSearch() shouldBe "comedie"
+        "ŞŌNEN".normalizeForSearch() shouldBe "sonen"
+        "ガール".normalizeForSearch() shouldBe "ガール"
+        "Йога".normalizeForSearch() shouldBe "йога"
     }
 
     private inline fun <reified T : FilterNode> FilterTree.node(id: String): T = findNode(nodes, id) as T

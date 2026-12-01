@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.domain.savedsearch.model.SavedFilter
 import tachiyomi.core.common.util.system.logcat
 
 /**
@@ -61,7 +62,11 @@ class FilterSheetState(
         }
     }
 
-    fun show(tree: FilterTree) {
+    /**
+     * Shows [tree], compared with [applied], what the browse screen shows.
+     */
+    fun show(tree: FilterTree, applied: List<SavedFilter>) {
+        tree.setApplied(applied)
         this.tree = tree
     }
 }

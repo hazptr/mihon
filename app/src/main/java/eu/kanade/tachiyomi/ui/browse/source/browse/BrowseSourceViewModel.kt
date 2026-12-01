@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.savedsearch.model.SavedFilter
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.domain.category.interactor.GetCategories
@@ -110,13 +111,16 @@ class BrowseSourceViewModel(
     init {
         launchFilters {
             val source = loadedSource.await()
+            val listing = state.value.listing
             val tree = loadFilters(showBusy = false)
+            val content = (listing as? Listing.Search)?.let { search ->
+                tree?.let { SearchContent(search.query, it.saved()) }
+            }
             state.update {
                 val loaded = it.copy(source = source)
-                val listing = it.listing
-                if (tree != null && listing is Listing.Search) loaded.searching(listing.query, tree) else loaded
+                if (tree != null && content != null) loaded.searching(content, tree) else loaded
             }
-            tree?.let(filterSheet::show)
+            tree?.let(::showFilters)
         }
         viewModelScope.launch {
             val source = loadedSource.await()
@@ -176,28 +180,34 @@ class BrowseSourceViewModel(
         return tree
     }
 
+    private fun showFilters(tree: FilterTree) {
+        filterSheet.show(tree, state.value.applied?.filters.orEmpty())
+    }
+
     /**
      * Searches with [query] and the filters of [tree], which the sheet then shows.
      */
     private fun searchWith(query: String?, tree: FilterTree) {
-        state.update { it.searching(query, tree) }
-        filterSheet.show(tree)
+        val content = SearchContent(query, tree.saved())
+        state.update { it.searching(content, tree) }
+        showFilters(tree)
     }
 
-    private fun State.searching(query: String?, tree: FilterTree) = copy(
-        listing = Listing.Search(query, tree.filters),
-        toolbarQuery = query,
+    private fun State.searching(content: SearchContent, tree: FilterTree) = copy(
+        listing = Listing.Search(content.query, tree.filters),
+        toolbarQuery = content.query,
+        applied = content,
     )
 
     /**
      * Puts the source's defaults into the sheet.
      */
     fun resetFilters() {
-        launchFilters { loadFilters()?.let(filterSheet::show) }
+        launchFilters { loadFilters()?.let(::showFilters) }
     }
 
     fun setListing(listing: Listing) {
-        state.update { it.copy(listing = listing, toolbarQuery = null) }
+        state.update { it.copy(listing = listing, toolbarQuery = null, applied = null) }
         resetFilters()
     }
 
@@ -206,14 +216,26 @@ class BrowseSourceViewModel(
      */
     fun search(query: String? = null) {
         val listing = state.value.listing
-        if (listing is Listing.Search) {
-            val newQuery = query ?: listing.query
-            state.update { it.copy(listing = listing.copy(query = newQuery), toolbarQuery = newQuery) }
+        if (listing !is Listing.Search) {
+            launchFilters {
+                val tree = loadFilters() ?: return@launchFilters
+                searchWith(query, tree)
+            }
             return
         }
-        launchFilters {
-            val tree = loadFilters() ?: return@launchFilters
-            searchWith(query, tree)
+        val newQuery = query ?: listing.query
+        val tree = filterSheet.tree
+        // The sheet changes the filters of a search it ran in place, so the search now runs with its values
+        if (tree != null && tree.filters === listing.filters) {
+            searchWith(newQuery, tree)
+        } else {
+            state.update {
+                it.copy(
+                    listing = listing.copy(query = newQuery),
+                    toolbarQuery = newQuery,
+                    applied = SearchContent(newQuery, it.applied?.filters.orEmpty()),
+                )
+            }
         }
     }
 
@@ -257,7 +279,7 @@ class BrowseSourceViewModel(
      */
     fun applySheetFilters() {
         val tree = filterSheet.tree ?: return
-        searchWith((state.value.listing as? Listing.Search)?.query, tree)
+        searchWith(state.value.sheetQuery, tree)
     }
 
     /**
@@ -382,6 +404,14 @@ class BrowseSourceViewModel(
         }
     }
 
+    /**
+     * A query, null when blank, and filters that differ from the source's defaults.
+     */
+    @Immutable
+    class SearchContent(query: String?, val filters: List<SavedFilter>) {
+        val query = query?.takeIf { it.isNotBlank() }
+    }
+
     sealed interface Event {
         data object FiltersNotLoaded : Event
     }
@@ -397,13 +427,29 @@ class BrowseSourceViewModel(
         data class Migrate(val target: Manga, val current: Manga) : Dialog
     }
 
+    /**
+     * @property applied what the current search ran with, null on Popular and Latest.
+     */
     @Immutable
     data class State(
         val listing: Listing,
         val source: Source? = null,
         val toolbarQuery: String? = null,
         val dialog: Dialog? = null,
+        val applied: SearchContent? = null,
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
+
+        /**
+         * The query the sheet's filters are applied with.
+         */
+        val sheetQuery: String?
+            get() = (listing as? Listing.Search)?.query
+
+        /**
+         * Whether filtering changes what is shown whatever the sheet's filters are.
+         */
+        val filterAlwaysChanges: Boolean
+            get() = listing !is Listing.Search || sheetQuery?.takeIf { it.isNotBlank() } != applied?.query
     }
 }
