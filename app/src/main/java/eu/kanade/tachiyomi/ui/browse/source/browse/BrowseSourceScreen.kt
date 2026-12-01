@@ -22,10 +22,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigation3.runtime.result.ResultEffect
@@ -37,8 +39,10 @@ import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Event
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalAssistUrl
@@ -53,6 +57,7 @@ import mihon.icons.materialsymbols.rounded.Verified
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -96,9 +101,13 @@ fun BrowseSourceScreen(
     }
 
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
+    // Shown in the open sheet, as the screen's own are behind it
+    val sheetSnackbarHostState = remember { SnackbarHostState() }
+    val sheetOpen by rememberUpdatedState(state.dialog is BrowseSourceViewModel.Dialog.Filter)
 
     val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
     val onWebViewClick = f@{
@@ -114,6 +123,17 @@ fun BrowseSourceScreen(
 
     LaunchedEffect(source) {
         setAssistUrl((source as? HttpSource)?.getHomeUrl())
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collectLatest { event ->
+            val hostState = if (sheetOpen) sheetSnackbarHostState else snackbarHostState
+            when (event) {
+                Event.FiltersNotLoaded -> hostState.showSnackbar(
+                    context.stringResource(MR.strings.sourceFilterSheet_notLoaded),
+                )
+            }
+        }
     }
 
     Scaffold(
@@ -144,10 +164,7 @@ fun BrowseSourceScreen(
                 ) {
                     FilterChip(
                         selected = state.listing == Listing.Popular,
-                        onClick = {
-                            viewModel.resetFilters()
-                            viewModel.setListing(Listing.Popular)
-                        },
+                        onClick = { viewModel.setListing(Listing.Popular) },
                         leadingIcon = {
                             Icon(
                                 imageVector = MaterialSymbols.RoundedFilled.Favorite,
@@ -163,10 +180,7 @@ fun BrowseSourceScreen(
                     if (source.supportsLatest) {
                         FilterChip(
                             selected = state.listing == Listing.Latest,
-                            onClick = {
-                                viewModel.resetFilters()
-                                viewModel.setListing(Listing.Latest)
-                            },
+                            onClick = { viewModel.setListing(Listing.Latest) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Verified,
@@ -180,7 +194,7 @@ fun BrowseSourceScreen(
                             },
                         )
                     }
-                    if (state.filters.isNotEmpty()) {
+                    if (viewModel.filterSheet.tree?.nodes?.isNotEmpty() == true) {
                         FilterChip(
                             selected = state.listing is Listing.Search,
                             onClick = viewModel::openFilterSheet,
@@ -235,11 +249,11 @@ fun BrowseSourceScreen(
     when (val dialog = state.dialog) {
         is BrowseSourceViewModel.Dialog.Filter -> {
             SourceFilterDialog(
+                state = viewModel.filterSheet,
                 onDismissRequest = onDismissRequest,
-                filters = state.filters,
                 onReset = viewModel::resetFilters,
-                onFilter = { viewModel.search(filters = state.filters) },
-                onUpdate = viewModel::setFilters,
+                onFilter = viewModel::applySheetFilters,
+                snackbarHostState = sheetSnackbarHostState,
             )
         }
         is BrowseSourceViewModel.Dialog.AddDuplicateManga -> {

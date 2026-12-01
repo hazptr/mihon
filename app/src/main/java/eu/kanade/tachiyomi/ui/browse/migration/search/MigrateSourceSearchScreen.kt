@@ -7,12 +7,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
@@ -22,6 +24,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.home.TabEvent
+import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationListRoute
@@ -32,6 +35,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -61,6 +65,14 @@ fun MigrateSourceSearchScreen(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collectLatest { event ->
+            if (event == BrowseSourceViewModel.Event.FiltersNotLoaded) {
+                snackbarHostState.showSnackbar(context.stringResource(MR.strings.sourceFilterSheet_notLoaded))
+            }
+        }
+    }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -78,7 +90,7 @@ fun MigrateSourceSearchScreen(
                 icon = { Icon(MaterialSymbols.Rounded.FilterList, contentDescription = null) },
                 onClick = viewModel::openFilterSheet,
                 modifier = Modifier.animateFloatingActionButton(
-                    visible = state.filters.isNotEmpty(),
+                    visible = viewModel.filterSheet.tree?.nodes?.isNotEmpty() == true,
                     alignment = Alignment.BottomEnd,
                 ),
             )
@@ -127,11 +139,10 @@ fun MigrateSourceSearchScreen(
     when (val dialog = state.dialog) {
         is BrowseSourceViewModel.Dialog.Filter -> {
             SourceFilterDialog(
+                state = viewModel.filterSheet,
                 onDismissRequest = onDismissRequest,
-                filters = state.filters,
                 onReset = viewModel::resetFilters,
-                onFilter = { viewModel.search(filters = state.filters) },
-                onUpdate = viewModel::setFilters,
+                onFilter = viewModel::applySheetFilters,
             )
         }
         is BrowseSourceViewModel.Dialog.Migrate -> {

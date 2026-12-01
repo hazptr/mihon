@@ -31,6 +31,9 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +43,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,29 +98,28 @@ class BrowseSourceViewModel(
 
     var displayMode by sourcePreferences.sourceDisplayMode.asState(viewModelScope)
 
-    private val source: Source? get() = state.value.source
+    private val loadedSource = viewModelScope.async(Dispatchers.IO) { sourceManager.getOrStub(sourceId) }
+
+    val filterSheet = FilterSheetState(Dispatchers.IO) { loadedSource.await().getFilterList() }
+
+    private var filterJob: Job? = null
+
+    private val _events = Channel<Event>(Channel.UNLIMITED)
+    val events = _events.receiveAsFlow()
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            val source = sourceManager.getOrStub(sourceId)
-
+        launchFilters {
+            val source = loadedSource.await()
+            val tree = loadFilters(showBusy = false)
             state.update {
-                var query: String? = null
-                var listing = it.listing
-
-                if (listing is Listing.Search) {
-                    query = listing.query
-                    listing = Listing.Search(query, source.getFilterList())
-                }
-
-                it.copy(
-                    source = source,
-                    listing = listing,
-                    filters = source.getFilterList(),
-                    toolbarQuery = query,
-                )
+                val loaded = it.copy(source = source)
+                val listing = it.listing
+                if (tree != null && listing is Listing.Search) loaded.searching(listing.query, tree) else loaded
             }
-
+            tree?.let(filterSheet::show)
+        }
+        viewModelScope.launch {
+            val source = loadedSource.await()
             if (!getIncognitoState.await(source.id)) {
                 sourcePreferences.lastUsedSource.set(source.id)
             }
@@ -156,43 +159,75 @@ class BrowseSourceViewModel(
         return if (columns == 0) GridCells.Adaptive(128.dp) else GridCells.Fixed(columns)
     }
 
+    /**
+     * Runs [block], which gets filter lists from the source, in place of any such work still running.
+     */
+    private fun launchFilters(block: suspend () -> Unit) {
+        filterJob?.cancel()
+        filterJob = viewModelScope.launch { block() }
+    }
+
+    /**
+     * A fresh list from the source, or null after telling the user it failed.
+     */
+    private suspend fun loadFilters(showBusy: Boolean = true): FilterTree? {
+        val tree = filterSheet.load(showBusy)
+        if (tree == null) _events.send(Event.FiltersNotLoaded)
+        return tree
+    }
+
+    /**
+     * Searches with [query] and the filters of [tree], which the sheet then shows.
+     */
+    private fun searchWith(query: String?, tree: FilterTree) {
+        state.update { it.searching(query, tree) }
+        filterSheet.show(tree)
+    }
+
+    private fun State.searching(query: String?, tree: FilterTree) = copy(
+        listing = Listing.Search(query, tree.filters),
+        toolbarQuery = query,
+    )
+
+    /**
+     * Puts the source's defaults into the sheet.
+     */
     fun resetFilters() {
-        val source = source ?: return
-        state.update { it.copy(filters = source.getFilterList()) }
+        launchFilters { loadFilters()?.let(filterSheet::show) }
     }
 
     fun setListing(listing: Listing) {
         state.update { it.copy(listing = listing, toolbarQuery = null) }
+        resetFilters()
     }
 
-    fun setFilters(filters: FilterList) {
-        state.update {
-            it.copy(
-                filters = filters,
-            )
+    /**
+     * Searches with [query], or the current query when null, and the filters of the current search.
+     */
+    fun search(query: String? = null) {
+        val listing = state.value.listing
+        if (listing is Listing.Search) {
+            val newQuery = query ?: listing.query
+            state.update { it.copy(listing = listing.copy(query = newQuery), toolbarQuery = newQuery) }
+            return
         }
-    }
-
-    fun search(query: String? = null, filters: FilterList? = null) {
-        val input = state.value.listing as? Listing.Search
-            ?: Listing.Search(query = null, filters = source?.getFilterList() ?: FilterList())
-
-        state.update {
-            it.copy(
-                listing = input.copy(
-                    query = query ?: input.query,
-                    filters = filters ?: input.filters,
-                ),
-                toolbarQuery = query ?: input.query,
-            )
+        launchFilters {
+            val tree = loadFilters() ?: return@launchFilters
+            searchWith(query, tree)
         }
     }
 
     fun searchGenre(genreName: String) {
-        val defaultFilters = source?.getFilterList() ?: return
-        var genreExists = false
+        launchFilters {
+            val tree = loadFilters() ?: return@launchFilters
+            val genreExists = selectGenre(tree.filters, genreName)
+            tree.readFilters()
+            searchWith(if (genreExists) null else genreName, tree)
+        }
+    }
 
-        filter@ for (sourceFilter in defaultFilters) {
+    private fun selectGenre(filters: FilterList, genreName: String): Boolean {
+        for (sourceFilter in filters) {
             if (sourceFilter is SourceModelFilter.Group<*>) {
                 for (filter in sourceFilter.state) {
                     if (filter is SourceModelFilter<*> && filter.name.equals(genreName, true)) {
@@ -201,8 +236,7 @@ class BrowseSourceViewModel(
                             is SourceModelFilter.CheckBox -> filter.state = true
                             else -> {}
                         }
-                        genreExists = true
-                        break@filter
+                        return true
                     }
                 }
             } else if (sourceFilter is SourceModelFilter.Select<*>) {
@@ -211,24 +245,19 @@ class BrowseSourceViewModel(
 
                 if (index != -1) {
                     sourceFilter.state = index
-                    genreExists = true
-                    break
+                    return true
                 }
             }
         }
+        return false
+    }
 
-        state.update {
-            val listing = if (genreExists) {
-                Listing.Search(query = null, filters = defaultFilters)
-            } else {
-                Listing.Search(query = genreName, filters = defaultFilters)
-            }
-            it.copy(
-                filters = defaultFilters,
-                listing = listing,
-                toolbarQuery = listing.query,
-            )
-        }
+    /**
+     * Searches with the sheet's filters.
+     */
+    fun applySheetFilters() {
+        val tree = filterSheet.tree ?: return
+        searchWith((state.value.listing as? Listing.Search)?.query, tree)
     }
 
     /**
@@ -353,6 +382,10 @@ class BrowseSourceViewModel(
         }
     }
 
+    sealed interface Event {
+        data object FiltersNotLoaded : Event
+    }
+
     sealed interface Dialog {
         data object Filter : Dialog
         data class RemoveManga(val manga: Manga) : Dialog
@@ -368,7 +401,6 @@ class BrowseSourceViewModel(
     data class State(
         val listing: Listing,
         val source: Source? = null,
-        val filters: FilterList = FilterList(),
         val toolbarQuery: String? = null,
         val dialog: Dialog? = null,
     ) {

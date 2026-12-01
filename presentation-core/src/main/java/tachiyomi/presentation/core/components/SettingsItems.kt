@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -316,11 +319,26 @@ fun SelectItem(
     }
 }
 
+/**
+ * The icons of [TriStateItem], which a list of many rows can share to build them once.
+ */
+@Immutable
+class TriStateIcons(val disabled: Painter, val include: Painter, val exclude: Painter)
+
+@Composable
+fun rememberTriStateIcons(): TriStateIcons {
+    val disabled = rememberVectorPainter(MaterialSymbols.Rounded.CheckBoxOutlineBlank)
+    val include = rememberVectorPainter(MaterialSymbols.RoundedFilled.CheckBox)
+    val exclude = rememberVectorPainter(MaterialSymbols.RoundedFilled.DisabledByDefault)
+    return remember(disabled, include, exclude) { TriStateIcons(disabled, include, exclude) }
+}
+
 @Composable
 fun TriStateItem(
     label: String,
     state: TriState,
     enabled: Boolean = true,
+    icons: TriStateIcons = rememberTriStateIcons(),
     onClick: ((TriState) -> Unit)?,
 ) {
     Row(
@@ -346,10 +364,10 @@ fun TriStateItem(
         val stateAlpha = if (enabled && onClick != null) 1f else DISABLED_ALPHA
 
         Icon(
-            imageVector = when (state) {
-                TriState.DISABLED -> MaterialSymbols.Rounded.CheckBoxOutlineBlank
-                TriState.ENABLED_IS -> MaterialSymbols.RoundedFilled.CheckBox
-                TriState.ENABLED_NOT -> MaterialSymbols.RoundedFilled.DisabledByDefault
+            painter = when (state) {
+                TriState.DISABLED -> icons.disabled
+                TriState.ENABLED_IS -> icons.include
+                TriState.ENABLED_NOT -> icons.exclude
             },
             contentDescription = null,
             tint = if (!enabled || state == TriState.DISABLED) {
