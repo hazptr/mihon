@@ -638,7 +638,7 @@ internal object TestDriver {
             put("title", manga.title)
             put("author", manga.author)
             put("artist", manga.artist)
-            put("status", manga.status)
+            put("status", manga.status.code)
             put("genre", manga.genre?.joinToString(", "))
             put("description", manga.description)
             put("thumbnailUrl", manga.thumbnailUrl)
