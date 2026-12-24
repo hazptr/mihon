@@ -9,6 +9,7 @@ import androidx.annotation.IntRange
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -35,11 +36,27 @@ class ReaderProgressIndicator @JvmOverloads constructor(
 
     private var progress by mutableFloatStateOf(0f)
 
+    /** Whether this and every view it is in are visible. */
+    private var isShowing by mutableStateOf(false)
+
     @Composable
     override fun Content() {
+        // Hidden, it would go on animating for as long as the loaded page is kept
+        if (!isShowing) return
         TachiyomiTheme {
             CombinedCircularProgressIndicator(progress = { progress })
         }
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        isShowing = isVisible
+    }
+
+    // A detached view isn't told of changes, and its page may load before it is attached again
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        isShowing = false
     }
 
     fun show() {
